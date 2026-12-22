@@ -1,42 +1,16 @@
-import {environmentManager, QueryClient, QueryClientProvider} from "@tanstack/react-query"
-import { ReactNode } from "react";
+"use client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
 
-
-function makeQueryClient(){
-
-    return new QueryClient({
-        defaultOptions:{
-            queries:{
-                staleTime:60 * 1000
-            }
-        }
-    })
-}
-
-
-let browserQueryClient : QueryClient | undefined = undefined;
-
-function getQueryClient(){
-    if(environmentManager.isServer()){
-        return makeQueryClient();
-    }else{
-        if(!browserQueryClient){
-            browserQueryClient = makeQueryClient();
-        }
-
-        return browserQueryClient;
-    }
-}
-
-
-export default function QueryProvider({children}:{children:ReactNode}) {
-
-
-    const queryClient = getQueryClient();
-  return (
-    
-    <QueryClientProvider client={queryClient}>
-      {children}
-    </QueryClientProvider>
-  )
+export default function QueryProvider({ children }: { children: ReactNode }) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { staleTime: 20000, retry: false },
+          mutations: { retry: false, gcTime: 0 },
+        },
+      }),
+  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

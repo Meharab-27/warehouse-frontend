@@ -25,6 +25,7 @@ import { api, download, type Meta, type Params } from "@/lib/apiClient";
 import {
   at,
   balance,
+  deliveryAddresses,
   label,
   money,
   type NoticeTone,
@@ -230,6 +231,7 @@ export function Photo({ src, alt }: { src: string; alt: string }) {
 }
 const labels: Record<string, string> = {
   "salesOrder.customer.billingAddress": "Billing address",
+  "salesOrder.customer.deliveryAddresses": "Delivery addresses",
   "product.name": "Product",
   "customer.name": "Customer",
   "user.email": "Email",
@@ -279,6 +281,22 @@ export function renderValue(r: Row, key: string): ReactNode {
   if (r.notEnoughData && ["forecast", "suggestedOrder"].includes(key))
     return "Not enough data";
   const v = key === "balance" ? balance(r) : at(r, key);
+  if (key === "salesOrder.customer.deliveryAddresses") {
+    const list = deliveryAddresses(v);
+    if (!list.length)
+      return "No delivery address included — confirm with customer.";
+    if (list.length === 1) return list[0];
+    return (
+      <div>
+        <ul className="addressList">
+          {list.map((address, i) => (
+            <li key={`${i}-${address}`}>{address}</li>
+          ))}
+        </ul>
+        <small>Confirm the exact delivery destination with the customer.</small>
+      </div>
+    );
+  }
   if (v === null || v === undefined || v === "") return "—";
   if (key === "isActive" || key === "isRead")
     return (

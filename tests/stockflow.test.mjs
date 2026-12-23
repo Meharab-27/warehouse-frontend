@@ -11,6 +11,7 @@ import {
   balance,
   canDispatch,
   canView,
+  deliveryAddresses,
   emailFeedback,
   isPoCreator,
   roles,
@@ -151,12 +152,145 @@ test("putaway enforces full allocations and allows split bins", () => {
 });
 test("transfers need distinct warehouses and a reason for short receipt", () => {
   const create = editor("transfers", user("WAREHOUSE_MANAGER"), "");
-  assert.throws(() =>
-    payload(
-      create,
-      { sourceWarehouseId: "w", destinationWarehouseId: "w", notes: "needed" },
-      [{ productId: "p", quantity: 1 }],
-    ),
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w",
+          destinationWarehouseId: "w",
+          destinationCode: "",
+          notes: "QA same warehouse validation test",
+        },
+        [{ productId: "p", quantity: 20 }],
+      ),
+    /Source and destination warehouses must be different\./,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "11111111-1111-4111-8111-111111111111",
+          destinationWarehouseId: "",
+          destinationCode: "11111111-1111-4111-8111-111111111111",
+          notes: "needed",
+        },
+        [{ productId: "p", quantity: 1 }],
+      ),
+    /Source and destination warehouses must be different\./,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w1",
+          destinationWarehouseId: "",
+          destinationCode: "",
+          notes: "needed",
+        },
+        [{ productId: "p", quantity: 1 }],
+      ),
+    /Select a destination warehouse or enter an Other destination ID\./,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w1",
+          destinationWarehouseId: "",
+          destinationCode: "not-a-uuid",
+          notes: "needed",
+        },
+        [{ productId: "p", quantity: 1 }],
+      ),
+    /Enter a valid ID for Other destination ID\./,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w1",
+          destinationWarehouseId: "w2",
+          destinationCode: "22222222-2222-4222-8222-222222222222",
+          notes: "needed",
+        },
+        [{ productId: "p", quantity: 1 }],
+      ),
+    /not both/i,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w1",
+          destinationWarehouseId: "w2",
+          notes: "needed",
+        },
+        [{ productId: "p", quantity: 0 }],
+      ),
+    /Check the amount for quantity\./,
+  );
+  assert.throws(
+    () =>
+      payload(
+        create,
+        {
+          sourceWarehouseId: "w1",
+          destinationWarehouseId: "w2",
+          notes: "needed",
+        },
+        [
+          {
+            productId: "p",
+            product: { trackBatches: true },
+            batchId: "b1",
+            batchAvailable: 50,
+            quantity: 60,
+          },
+        ],
+      ),
+    /exceeds available batch stock \(50\)/,
+  );
+  const valid = payload(
+    create,
+    {
+      sourceWarehouseId: "w1",
+      destinationWarehouseId: "w2",
+      destinationCode: "",
+      notes: "Rebalance",
+    },
+    [
+      {
+        productId: "p",
+        product: { trackBatches: true },
+        batchId: "b1",
+        batchAvailable: 50,
+        quantity: 20,
+      },
+    ],
+  );
+  assert.equal(valid.sourceWarehouseId, "w1");
+  assert.equal(valid.destinationWarehouseId, "w2");
+  assert.equal(valid.destinationCode, undefined);
+  assert.equal(valid.items[0].quantity, 20);
+  const validUuid = payload(
+    create,
+    {
+      sourceWarehouseId: "11111111-1111-4111-8111-111111111111",
+      destinationWarehouseId: "",
+      destinationCode: "22222222-2222-4222-8222-222222222222",
+      notes: "Rebalance",
+    },
+    [{ productId: "p", quantity: 5 }],
+  );
+  assert.equal(
+    validUuid.destinationWarehouseId,
+    "22222222-2222-4222-8222-222222222222",
   );
   const receive = action(
     "transfers",
@@ -626,4 +760,27 @@ test("Assign Driver & Dispatch RBAC, status guards, and dedicated driver lookup"
     ),
     undefined,
   );
+});
+test("deliveryAddresses normalizes null, empty, single, and multiple addresses", () => {
+  assert.deepEqual(deliveryAddresses(null), []);
+  assert.deepEqual(deliveryAddresses(undefined), []);
+  assert.deepEqual(deliveryAddresses([]), []);
+  assert.deepEqual(deliveryAddresses(["  Sonadanga, Khulna, Bangladesh  "]), [
+    "Sonadanga, Khulna, Bangladesh",
+  ]);
+  assert.deepEqual(
+    deliveryAddresses([
+      "Sonadanga, Khulna, Bangladesh",
+      "Khalishpur, Khulna, Bangladesh",
+    ]),
+    ["Sonadanga, Khulna, Bangladesh", "Khalishpur, Khulna, Bangladesh"],
+  );
+  assert.deepEqual(
+    deliveryAddresses(["", "  ", { line1: "House 1", city: "Khulna" }]),
+    ["House 1, Khulna"],
+  );
+  // DRIVER cannot read sales-orders directly, so Shipment Details must rely on shipment payload
+  assert.equal(allowed("sales-orders", "DRIVER"), false);
+  assert.equal(allowed("sales-orders", "ADMIN"), true);
+  assert.equal(allowed("sales-orders", "WAREHOUSE_MANAGER"), true);
 });

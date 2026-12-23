@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, ScanBarcode, Trash2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, type Params } from "@/lib/apiClient";
 import {
   at,
@@ -73,6 +73,7 @@ export function Input({ field: f, value, change, filter }: InputProps) {
     required: f.required,
     disabled: f.disabled,
     "aria-label": name,
+    "data-field": f.key,
   };
   const list = f.choices || options.data || [];
   const choices = new Map<string, { name: string; r?: Row }>();
@@ -232,11 +233,29 @@ export function FormDialog({
   );
   const [error, setError] = useState<Error>();
   const [review, setReview] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [error]);
 
   const [key] = useState(() => crypto.randomUUID());
   const purchase = a.lines === "purchase",
     sales = a.lines === "sales",
+    transfer = a.lines === "transfer",
     portal = user.role === customer;
+  const sameWarehouse =
+    transfer &&
+    !!form.sourceWarehouseId &&
+    (form.destinationWarehouseId === form.sourceWarehouseId ||
+      String(form.destinationCode ?? "").trim() ===
+        String(form.sourceWarehouseId));
   const supplier = useData<Row>(
     `/suppliers/${form.supplierId}`,
     {},
@@ -263,7 +282,12 @@ export function FormDialog({
   const change = (k: string, v: unknown, selected?: Row) => {
     const next = { ...form, [k]: v };
     if (k === "sourceWarehouseId")
-      setLines(lines.map((l) => ({ ...l, batchId: "" })));
+      setLines(
+        lines.map((l) => ({ ...l, batchId: "", batchAvailable: undefined })),
+      );
+    if (k === "destinationWarehouseId" && v) next.destinationCode = "";
+    if (k === "destinationCode" && String(v ?? "").trim())
+      next.destinationWarehouseId = "";
     if (k === "warehouseId") {
       next.locationId = "";
       next.warehouseCode = "";
@@ -327,7 +351,32 @@ export function FormDialog({
       }
       save.mutate(body);
     } catch (e) {
-      setError(e as Error);
+      const err = e as Error;
+      setError(err);
+      const msg = err.message.toLowerCase();
+      const targetKey = msg.includes("source and destination")
+        ? "destinationWarehouseId"
+        : msg.includes("other destination id")
+          ? "destinationCode"
+          : msg.includes("destination warehouse")
+            ? "destinationWarehouseId"
+            : msg.includes("transfer reason")
+              ? "notes"
+              : msg.includes("reason")
+                ? "reason"
+                : msg.includes("batch")
+                  ? "batchId"
+                  : msg.includes("quantity")
+                    ? "quantity"
+                    : msg.includes("product")
+                      ? "productId"
+                      : "";
+      if (targetKey) {
+        const el = formRef.current?.querySelector<HTMLElement>(
+          `[data-field="${targetKey}"]`,
+        );
+        el?.focus({ preventScroll: false });
+      }
     }
   };
   const mutable =
@@ -339,8 +388,13 @@ export function FormDialog({
   );
   return (
     <Dialog name={a.name} close={() => close()} busy={save.isPending}>
-      <form onSubmit={submit}>
+      <form ref={formRef} onSubmit={submit} noValidate>
         <div className="formBody">
+          {error && (
+            <div ref={errorRef}>
+              <Problem error={error} />
+            </div>
+          )}
           {a.note && <p className="note">{a.note}</p>}
           {priorOrders.error && (
             <Problem
@@ -374,6 +428,11 @@ export function FormDialog({
                 />
               ))}
             </div>
+            {sameWarehouse && (
+              <p className="dangerText" role="alert">
+                Source and destination warehouses must be different.
+              </p>
+            )}
             {a.lines && (
               <div className="lines">
                 {lines.map((line, i) => {
@@ -382,11 +441,18 @@ export function FormDialog({
                     if (k === "productId") {
                       next.product = selected;
                       next.batchId = "";
+                      next.batchAvailable = undefined;
                       const match = supplierProducts.find(
                         (p) => p.productId === v && p.isActive,
                       );
                       if (purchase) next.unitPrice = match?.unitPrice ?? "";
                       if (sales) next.unitPrice = selected?.salePrice;
+                    }
+                    if (k === "batchId") {
+                      next.batchAvailable =
+                        selected && selected.available !== undefined
+                          ? num(selected, "available")
+                          : undefined;
                     }
                     if (k === "locationId") next.location = selected;
                     if (
@@ -486,6 +552,17 @@ export function FormDialog({
                           product={str(line, "productId")}
                         />
                       )}
+                      {transfer && typeof line.batchAvailable === "number" && (
+                        <small
+                          className={
+                            num(line, "quantity") > line.batchAvailable
+                              ? "dangerText"
+                              : ""
+                          }
+                        >
+                          Available in selected batch · {line.batchAvailable}
+                        </small>
+                      )}
                       {(sales || purchase) && !!line.productId && (
                         <small>
                           {money(productPrice(line))} × {num(line, "quantity")}{" "}
@@ -534,7 +611,6 @@ export function FormDialog({
               {a.name.toLowerCase()}?
             </p>
           )}
-          {error && <Problem error={error} />}
         </div>
         <div className="dialogActions">
           <button

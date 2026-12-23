@@ -125,14 +125,15 @@ export function payload(a: Action, form: Row, lines: Row[]) {
   if (!a.lines) return body;
   if (a.lines === "transfer") {
     if (body.destinationCode && body.destinationWarehouseId)
-      fail("Choose one destination.");
+      fail(
+        "Choose either a destination warehouse or enter an Other destination ID, not both.",
+      );
     body.destinationWarehouseId ||= body.destinationCode;
     delete body.destinationCode;
-    if (
-      !body.destinationWarehouseId ||
-      body.sourceWarehouseId === body.destinationWarehouseId
-    )
-      fail("Choose a different destination warehouse.");
+    if (!body.destinationWarehouseId)
+      fail("Select a destination warehouse or enter an Other destination ID.");
+    if (body.sourceWarehouseId === body.destinationWarehouseId)
+      fail("Source and destination warehouses must be different.");
   }
   if (a.lines === "sales" && body.warehouseCode) {
     body.warehouseId = body.warehouseCode;
@@ -149,6 +150,16 @@ export function payload(a: Action, form: Row, lines: Row[]) {
       ["purchase", "sales", "transfer"].includes(String(a.lines))
     )
       fail("Remove inactive products before submitting.");
+    if (a.lines === "transfer") {
+      if (
+        typeof line.batchAvailable === "number" &&
+        Number.isFinite(line.batchAvailable) &&
+        num(item, "quantity") > line.batchAvailable
+      )
+        fail(
+          `Requested quantity (${num(item, "quantity")}) exceeds available batch stock (${line.batchAvailable}).`,
+        );
+    }
     if (a.lines === "grn") {
       item.productId = line.productId;
       const total = sum("acceptedQuantity", "damagedQuantity", "shortQuantity");

@@ -453,6 +453,7 @@ export function editor(
             {
               key: "destinationCode",
               kind: "uuid",
+              required: false,
               label: "Other destination ID",
               hint: "For a destination outside your assigned list, request its ID from your administrator.",
             },

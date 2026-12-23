@@ -21,6 +21,7 @@ import {
   canDispatch,
   canView,
   customer,
+  deliveryAddresses,
   destination,
   handling,
   isPoCreator,
@@ -452,7 +453,9 @@ export function RecordDetails({
         {order && r.status === "PENDING" && (
           <p>Pending orders do not reserve stock.</p>
         )}
-        {section === "shipments" && <DeliveryAddresses id={orderId} />}
+        {section === "shipments" && (
+          <DeliveryAddresses id={orderId} shipment={r} />
+        )}
         <div className="actions">
           {Object.entries(links)
             .filter(([key, v]) => !!v && allowed(key, role))
@@ -699,25 +702,62 @@ export function NotificationList({
   );
 }
 
-function DeliveryAddresses({ id }: { id: string }) {
+function DeliveryAddresses({ id, shipment }: { id: string; shipment: Row }) {
   const { user } = useWorkspace();
-  const allowedOrder = allowed("sales-orders", user.role);
-  const result = useData<Row>(`/sales-orders/${id}`, {}, allowedOrder && !!id);
-  if (!allowedOrder)
+  const direct = deliveryAddresses(
+    at(shipment, "salesOrder.customer.deliveryAddresses"),
+  );
+  const canReadOrder = allowed("sales-orders", user.role);
+  const result = useData<Row>(
+    `/sales-orders/${id}`,
+    {},
+    canReadOrder && !!id && direct.length === 0,
+  );
+  const addresses =
+    direct.length > 0
+      ? direct
+      : canReadOrder &&
+          result.data &&
+          canView(user, "sales-orders", result.data.data)
+        ? deliveryAddresses(at(result.data.data, "customer.deliveryAddresses"))
+        : [];
+  if (direct.length === 0 && canReadOrder && result.error)
+    return <Problem error={result.error} retry={() => result.refetch()} />;
+  if (direct.length === 0 && canReadOrder && !!id && !result.data)
+    return <Loading />;
+  if (!addresses.length)
     return (
       <p>
         Use the customer contact details to confirm delivery. No delivery
         address is included with this shipment.
       </p>
     );
-  if (result.error)
-    return <Problem error={result.error} retry={() => result.refetch()} />;
-  if (!result.data) return <Loading />;
-  if (!canView(user, "sales-orders", result.data.data)) return null;
+  if (addresses.length === 1)
+    return (
+      <dl className="facts">
+        <div>
+          <dt>Customer delivery address</dt>
+          <dd>{addresses[0]}</dd>
+        </div>
+      </dl>
+    );
   return (
-    <Details
-      record={result.data.data}
-      fields="customer.deliveryAddresses customer.billingAddress"
-    />
+    <div className="stack">
+      <dl className="facts">
+        <div>
+          <dt>Customer delivery addresses</dt>
+          <dd>
+            <ul className="addressList">
+              {addresses.map((address, i) => (
+                <li key={`${i}-${address}`}>{address}</li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      </dl>
+      <output className="notice">
+        Confirm the exact delivery destination with the customer.
+      </output>
+    </div>
   );
 }

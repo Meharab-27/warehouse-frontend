@@ -445,6 +445,20 @@ export function canDispatch(user: User, salesOrder: Row, shipment?: Row) {
     return false;
   return true;
 }
+export function deliveryAddresses(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((entry) =>
+      typeof entry === "string"
+        ? entry.trim()
+        : Object.values(row(entry))
+            .filter((x): x is string => typeof x === "string")
+            .map((x) => x.trim())
+            .filter(Boolean)
+            .join(", "),
+    )
+    .filter(Boolean);
+}
 export function isPoCreator(user: User, r: Row) {
   const creatorId = r.createdById ?? at(r, "createdBy.id");
   return creatorId !== undefined && creatorId !== null && creatorId === user.id;

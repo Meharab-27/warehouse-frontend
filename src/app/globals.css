@@ -1194,6 +1194,11 @@ dialog.drawer {
   padding-left: 18px;
   list-style: disc;
 }
+.addressList {
+  margin: 0;
+  padding-left: 18px;
+  list-style: disc;
+}
 .problem span {
   flex: 1;
   min-width: 125px;

@@ -214,7 +214,7 @@ export function Dashboard() {
                         String(row(row(r.salesOrder).warehouse).id),
                     ),
                 )}
-                columns="shipmentNumber salesOrder.customer.name salesOrder.customer.phone salesOrder.customer.billingAddress status"
+                columns="shipmentNumber salesOrder.customer.name salesOrder.customer.phone salesOrder.customer.deliveryAddresses status"
                 href={(s) => `/shipments/${s.id}`}
               />
             </section>

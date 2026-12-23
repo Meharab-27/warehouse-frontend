@@ -9,7 +9,7 @@ import {
 import Link from "next/link";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { Socket } from "socket.io-client";
 import { api, type Params } from "@/lib/apiClient";
 import {
@@ -52,6 +52,8 @@ import {
   Loading,
   Pagination,
   Problem,
+  type Sort,
+  SortSelect,
   Table,
   useData,
   useWorkspace,
@@ -123,8 +125,13 @@ function filters(
       if (paths[key]) fields.push(lookup(key, `/${paths[key]}`));
     } else fields.push(choice(key, "true false"));
   }
-  if (config.sort) fields.push(choice("sortBy", config.sort));
-  fields.push(choice("sortOrder", "desc asc"));
+  // Sortable lists sort from their column headers instead.
+  if (!config.sort)
+    fields.push({
+      ...choice("sortOrder", "desc asc"),
+      label: "Order",
+      choices: undefined,
+    });
   return fields.map((f) => ({ ...f, required: false }));
 }
 function Barcode() {
@@ -217,7 +224,9 @@ export function Listing({
       ? { warehouseId: wh }
       : {}),
   };
-  const result = useData(path, { ...applied, page, limit });
+  const result = useData(path, { ...applied, page, limit }, true, {
+    keep: true,
+  });
   const records = (result.data?.data || []).filter(
     (r) => report || canView(user, section, r),
   );
@@ -231,6 +240,30 @@ export function Listing({
     socket,
     roomKey ? records.map((r) => str(r, roomKey)).join(",") : "",
   );
+  const total = result.data?.meta?.totalPages;
+  useEffect(() => {
+    // The last page can disappear when its records change or are removed.
+    if (total && page > total) setPage(total);
+  }, [total, page]);
+  const sort: Sort | undefined = config.sort
+    ? {
+        keys: config.sort.split(" "),
+        by: String(filter.sortBy || ""),
+        order: String(filter.sortOrder || "desc"),
+        change: (sortBy, sortOrder) => {
+          const next = sortBy ? { sortBy, sortOrder } : {};
+          const clear = ({ sortBy: _b, sortOrder: _o, ...rest }: Params) =>
+            rest;
+          setFilter({ ...clear(filter), ...next });
+          setDraft({ ...clear(draft), ...next });
+          setPage(1);
+        },
+      }
+    : undefined;
+  const filtering = Object.entries(filter).filter(
+    ([k, v]) => v && !["searchTerm", "sortBy", "sortOrder"].includes(k),
+  ).length;
+  const narrowed = filtering > 0 || !!filter.searchTerm;
   const create = report ? undefined : editor(section, user, wh);
   const active = records.find((r) => r.id && r.id === selected?.id) ?? selected;
   const fields = filters(config, user.role, wh, draft);
@@ -339,7 +372,7 @@ export function Listing({
           </div>
         </section>
       ) : (
-        <section className="panel">
+        <section className="panel" aria-busy={result.isFetching}>
           <form className="toolbar" onSubmit={apply}>
             {section !== "notifications" && (
               <label className="inputIcon">
@@ -362,9 +395,7 @@ export function Listing({
             >
               <SlidersHorizontal />
               Filters
-              {Object.values(filter).filter(Boolean).length
-                ? ` · ${Object.values(filter).filter(Boolean).length}`
-                : ""}
+              {filtering ? ` · ${filtering}` : ""}
             </button>
             <button
               type="submit"
@@ -383,7 +414,7 @@ export function Listing({
             >
               <RefreshCw />
             </button>
-            {Object.keys(draft).length + Object.keys(filter).length > 0 && (
+            {(narrowed || Object.values(draft).some(Boolean)) && (
               <button
                 type="button"
                 className="plain"
@@ -426,12 +457,21 @@ export function Listing({
           ) : section === "notifications" ? (
             <NotificationList records={records} />
           ) : (
-            <Table
-              records={records}
-              columns={config.columns}
-              href={config.detail ? (r) => `/${section}/${r.id}` : undefined}
-              open={!config.detail ? (r) => setSelected(r) : undefined}
-            />
+            <>
+              {sort && <SortSelect sort={sort} />}
+              <Table
+                records={records}
+                columns={config.columns}
+                sort={sort}
+                empty={
+                  narrowed
+                    ? "Nothing matches. Try a different search or reset the filters."
+                    : `No ${config.name.toLowerCase()} yet`
+                }
+                href={config.detail ? (r) => `/${section}/${r.id}` : undefined}
+                open={!config.detail ? (r) => setSelected(r) : undefined}
+              />
+            </>
           )}
           {result.data?.meta && (
             <Pagination

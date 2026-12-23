@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
+  Bot,
   Boxes,
   Building2,
   ChartNoAxesCombined,
@@ -22,10 +23,12 @@ import {
   MapPin,
   Menu,
   Package,
+  PackagePlus,
   PanelLeftClose,
   PanelLeftOpen,
   ReceiptText,
   Ruler,
+  ShieldAlert,
   ShoppingCart,
   Truck,
   UserRound,
@@ -51,6 +54,7 @@ import {
   uuid,
 } from "@/lib/domain";
 import { useRealtime } from "@/lib/realtime";
+import { Anomalies, Copilot, Restock } from "./ai";
 import Auth, { authRoutes } from "./auth";
 import { Dashboard } from "./dashboard";
 import { useOptions } from "./forms";
@@ -84,6 +88,9 @@ const icons: Record<string, LucideIcon> = {
   invoices: FileText,
   payments: ReceiptText,
   reports: BarChart3,
+  copilot: Bot,
+  restock: PackagePlus,
+  anomalies: ShieldAlert,
   forecasts: ChartNoAxesCombined,
   warehouses: Warehouse,
   locations: MapPin,
@@ -238,6 +245,18 @@ function Shell({ current, id }: { current: string; id: string }) {
   const unread = useData("/notifications", { limit: 5, isRead: false });
   const total = unread.data?.meta?.unreadCount;
   const config = pages[current];
+  const path = usePathname();
+  const [menuPath, setMenuPath] = useState(path);
+  if (menuPath !== path) {
+    // Following a link closes whichever menu it was in.
+    setMenuPath(path);
+    setMenu("");
+    setMobile(false);
+  }
+  const pageName = config?.name || "Page unavailable";
+  useEffect(() => {
+    document.title = `${pageName} | StockFlow`;
+  }, [pageName]);
   const area = useRef<HTMLDivElement>(null);
   const [logoutError, setLogoutError] = useState<Error>(),
     [busy, setBusy] = useState(false);
@@ -347,6 +366,7 @@ function Shell({ current, id }: { current: string; id: string }) {
       ["locations", "transfers"].includes(current)) &&
     internal.includes(user.role) &&
     (!id || !!activeReport);
+  const actionable = total ? `${total} unread` : "none unread";
   let content: ReactNode;
   if (!config)
     content = (
@@ -361,6 +381,10 @@ function Shell({ current, id }: { current: string; id: string }) {
   else if (current === "change-password") content = <Auth mode={current} />;
   else if (["profile", "company"].includes(current))
     content = <Account section={current} />;
+  else if (current === "copilot") content = <Copilot key={id} id={id} />;
+  else if (current === "restock") content = <Restock key={id} id={id} />;
+  else if (current === "anomalies")
+    content = <Anomalies key={id || warehouse} id={id} />;
   else if (id && !activeReport)
     content = <RecordPage section={current} id={id} socket={socket} />;
   else
@@ -375,6 +399,9 @@ function Shell({ current, id }: { current: string; id: string }) {
     );
   return (
     <div className={`workspace${mini ? " mini" : ""}`}>
+      <a className="skip" href="#content">
+        Skip to content
+      </a>
       <aside className="sidebar">{navigation}</aside>
       {mobile && (
         <Dialog name="Navigation" drawer close={() => setMobile(false)}>
@@ -436,11 +463,13 @@ function Shell({ current, id }: { current: string; id: string }) {
               type="button"
               aria-expanded={menu === "alerts"}
               className="icon bell"
-              aria-label="Notifications"
+              aria-label={`Notifications, ${actionable}`}
               onClick={() => setMenu(menu === "alerts" ? "" : "alerts")}
             >
               <Bell />
-              {!!total && <b>{total}</b>}
+              {!!total && (
+                <b aria-hidden="true">{total > 99 ? "99+" : total}</b>
+              )}
             </button>
             <button
               type="button"
@@ -503,7 +532,7 @@ function Shell({ current, id }: { current: string; id: string }) {
             )}
           </div>
         </header>
-        <main className="content">
+        <main className="content" id="content" tabIndex={-1}>
           {showWarehouse && warehouses.error && (
             <Problem
               error={warehouses.error}

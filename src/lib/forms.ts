@@ -82,6 +82,9 @@ export type Action = {
   warehouse?: string;
   upload?: boolean;
   repeat?: boolean;
+  /** The response carries a Stripe checkout link to continue to. */
+  checkout?: boolean;
+  success?: (data: Row) => string;
 };
 export const text = (key: string, required = false, max = 255): Field => ({
   key,
@@ -568,6 +571,12 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
         }),
       );
   }
+  if (
+    ((section === "suppliers" && buying.includes(role)) ||
+      (section === "customers" && selling.includes(role))) &&
+    at(r, "user.status") === "INVITED"
+  )
+    step("Resend invitation", "resend-invite", [], { fixed: {} }, "POST");
   if (section === "suppliers" && buying.includes(role))
     step(
       "Manage pricing",
@@ -704,7 +713,10 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
     )
       cancel();
     if (role === staff && ["CONFIRMED", "PICKING"].includes(s)) {
-      if (items.some((i) => num(i, "pickedQuantity") < num(i, "quantity")))
+      const remaining = items.filter(
+        (i) => num(i, "pickedQuantity") < num(i, "quantity"),
+      );
+      if (remaining.length) {
         step(
           "Scan barcode",
           "pick-scan",
@@ -715,7 +727,33 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
           { repeat: true, fixed: {}, initial: { quantity: 1 } },
           "POST",
         );
-      else if (s === "PICKING") step("Pack order", "pack");
+        step(
+          "Pick by product",
+          "pick-scan",
+          [
+            {
+              key: "productId",
+              label: "Product",
+              kind: "select",
+              required: true,
+              choices: remaining.map((i) => ({
+                ...row(i.product),
+                id: i.productId,
+              })),
+            },
+            qty("quantity", 1),
+          ],
+          {
+            fixed: {},
+            initial: {
+              productId: remaining.length === 1 ? remaining[0].productId : "",
+              quantity: 1,
+            },
+            note: "For items with no barcode, or a label that won’t scan.",
+          },
+          "POST",
+        );
+      } else if (s === "PICKING") step("Pack order", "pack");
     }
     if (
       s === "PACKED" &&
@@ -816,8 +854,84 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
       },
       "POST",
     );
+  if (
+    section === "invoices" &&
+    role === customer &&
+    ["UNPAID", "PARTIALLY_PAID"].includes(s) &&
+    balance(r) > 0
+  )
+    step(
+      "Pay online",
+      "payments",
+      [{ ...price("amount"), min: 0.01, max: balance(r) }],
+      {
+        fixed: { method: "STRIPE" },
+        initial: { amount: balance(r).toFixed(2) },
+        checkout: true,
+        note: "You’ll continue to Stripe to pay by card, then return to this invoice.",
+      },
+      "POST",
+    );
+  if (
+    section === "payments" &&
+    selling.includes(role) &&
+    r.method === "STRIPE" &&
+    ["SUCCEEDED", "PARTIALLY_REFUNDED"].includes(s)
+  ) {
+    const refundable =
+      Math.round((num(r, "amount") - num(r, "refundedAmount")) * 100) / 100;
+    step(
+      "Refund payment",
+      "refund",
+      [
+        { ...price("amount"), min: 0.01, max: refundable },
+        choice("reason", "requested_by_customer duplicate fraudulent", false),
+        long("notes"),
+      ],
+      {
+        fixed: {},
+        danger: true,
+        initial: { amount: refundable.toFixed(2) },
+        note: `Returns money to the customer’s card. Up to ${refundable.toFixed(2)} can be refunded.`,
+      },
+      "POST",
+    );
+  }
   return out;
 }
+export const scanAnomalies: Action = action(
+  "Run scan",
+  "/ai/anomalies/scan",
+  "POST",
+  [
+    {
+      ...qty("windowDays", 1, 90),
+      label: "Days to check",
+      hint: "Compared with the 12 periods before it. 7 days suits most checks.",
+    },
+  ],
+  {
+    initial: { windowDays: 7 },
+    success: (d) =>
+      num(d, "created")
+        ? `Scan finished. ${num(d, "created")} new to review.`
+        : "Scan finished. Nothing new to review.",
+  },
+);
+export const reviewAnomaly = (
+  id: string,
+  status: "CONFIRMED" | "FALSE_ALARM",
+): Action =>
+  action(
+    status === "CONFIRMED" ? "Confirm anomaly" : "Mark as false alarm",
+    `/ai/anomalies/${id}/review`,
+    "PATCH",
+    [{ ...long("note"), label: "What did you find?" }],
+    {
+      fixed: { status },
+      note: "Your decision is final and is recorded with your name.",
+    },
+  );
 export function lineFields(a: Action, line: Row, form: Row): Field[] {
   const product = {
     ...lookup("productId", "/products", { isActive: true }),

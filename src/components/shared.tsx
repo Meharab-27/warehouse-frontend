@@ -1,7 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Box,
   CheckCircle2,
   ChevronRight,
@@ -52,12 +54,19 @@ export function useData<T = Row[]>(
   path: string,
   params: Params = {},
   enabled = true,
+  options: {
+    /** Keep the last page on screen while the next one loads. */
+    keep?: boolean;
+    refetchInterval?: number | false;
+  } = {},
 ) {
   const { user } = useWorkspace();
   return useQuery({
     queryKey: ["data", user.id, user.role, path, params],
     queryFn: ({ signal }) => api<T>(path, { params, signal }),
     enabled: !!path && enabled,
+    placeholderData: options.keep ? keepPreviousData : undefined,
+    refetchInterval: options.refetchInterval,
   });
 }
 export function Brand() {
@@ -159,6 +168,16 @@ export function Dialog({
         e.preventDefault();
         if (!busy) close();
       }}
+      onPointerDown={(e) => {
+        // Only a press on the backdrop itself targets the dialog element.
+        const box = e.currentTarget.getBoundingClientRect();
+        const outside =
+          e.clientX < box.left ||
+          e.clientX > box.right ||
+          e.clientY < box.top ||
+          e.clientY > box.bottom;
+        if (e.target === e.currentTarget && outside && !busy) close();
+      }}
     >
       <div className="dialogTop">
         <h2 id={id}>{name}</h2>
@@ -179,19 +198,19 @@ export function Dialog({
 export function Badge({ value }: { value: unknown }) {
   const status = String(value);
   const tone =
-    /^(ACTIVE|PAID|DELIVERED|RECEIVED|REVIEWED|SUCCEEDED|APPROVED|READ|YES|CLOSED|COMPLETED)$/.test(
+    /^(ACTIVE|PAID|DELIVERED|RECEIVED|REVIEWED|SUCCEEDED|APPROVED|READ|YES|CLOSED|COMPLETED|LOW)$/.test(
       status,
     )
       ? "green"
-      : /^(CANCELLED|BLOCKED|REJECTED|FAILED|VOID|EXPIRED|RETURNED|INACTIVE|REFUNDED)$/.test(
+      : /^(CANCELLED|BLOCKED|REJECTED|FAILED|VOID|EXPIRED|RETURNED|INACTIVE|REFUNDED|HIGH)$/.test(
             status,
           )
         ? "red"
-        : /PENDING|PARTIAL|UNPAID|REQUESTED|SUBMITTED|REVIEW|INVITED|EXPIRING/.test(
+        : /PENDING|PARTIAL|UNPAID|REQUESTED|SUBMITTED|REVIEW|INVITED|EXPIRING|AWAITING|MEDIUM|^OPEN$/.test(
               status,
             )
           ? "orange"
-          : /^(DRAFT|NOT_REQUIRED)$/.test(status)
+          : /^(DRAFT|NOT_REQUIRED|NO_ACTION|FALLBACK|FALSE_ALARM)$/.test(status)
             ? "gray"
             : "blue";
   return <span className={`badge ${tone}`}>{title(status)}</span>;
@@ -233,6 +252,16 @@ const labels: Record<string, string> = {
   "salesOrder.customer.billingAddress": "Billing address",
   "salesOrder.customer.deliveryAddresses": "Delivery addresses",
   "product.name": "Product",
+  "product.sku": "SKU",
+  "product.barcode": "Barcode",
+  "location.capacity": "Bin capacity",
+  "batch.expiryDate": "Batch expiry",
+  "shipment.driver.name": "Driver",
+  "supplier.contactPerson": "Contact person",
+  "driver.phone": "Driver phone",
+  "_count.inventories": "Stock records",
+  "customer.phone": "Customer phone",
+  "customer.deliveryAddresses": "Delivery addresses",
   "customer.name": "Customer",
   "user.email": "Email",
   "warehouse.name": "Warehouse",
@@ -259,6 +288,9 @@ const labels: Record<string, string> = {
   "salesOrder.notes": "Order notes",
   "salesOrder.orderNumber": "Order",
   "invoice.invoiceNumber": "Invoice",
+  "invoice.status": "Invoice status",
+  "salesOrder.invoice.invoiceNumber": "Invoice",
+  "salesOrder.invoice.status": "Invoice status",
   "purchaseOrder.poNumber": "Purchase order",
   quantityOnHand: "On hand",
   quantityReserved: "Reserved",
@@ -274,25 +306,55 @@ const labels: Record<string, string> = {
   createdAt: "Created",
   supplierRating: "Rating",
   notEnoughData: "Insufficient history",
+  startedAt: "Started",
+  finishedAt: "Finished",
+  detectedAt: "Detected",
+  valueAtStake: "Value at stake",
+  toolCalls: "Steps",
+  neededQuantity: "To order",
+  inDraftPurchaseOrders: "In drafts",
+  monthlyForecast: "Monthly forecast",
 };
 export const heading = (key: string) =>
   labels[key] || title(key.split(".").pop() || key);
+function mapLink(address: string) {
+  return (
+    <a
+      className="textLink"
+      href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {address}
+    </a>
+  );
+}
+export function AddressList({ addresses }: { addresses: string[] }) {
+  if (addresses.length === 1) return mapLink(addresses[0]);
+  return (
+    <ul className="addressList">
+      {addresses.map((address) => (
+        <li key={address}>{mapLink(address)}</li>
+      ))}
+    </ul>
+  );
+}
 export function renderValue(r: Row, key: string): ReactNode {
   if (r.notEnoughData && ["forecast", "suggestedOrder"].includes(key))
     return "Not enough data";
   const v = key === "balance" ? balance(r) : at(r, key);
   if (key === "salesOrder.customer.deliveryAddresses") {
     const list = deliveryAddresses(v);
-    if (!list.length)
-      return "No delivery address included — confirm with customer.";
-    if (list.length === 1) return list[0];
+    if (!list.length) {
+      const billing = at(r, "salesOrder.customer.billingAddress");
+      return billing
+        ? `${billing} (billing address, confirm before delivery)`
+        : "Not provided. Confirm with the customer.";
+    }
+    if (list.length === 1) return <AddressList addresses={list} />;
     return (
       <div>
-        <ul className="addressList">
-          {list.map((address, i) => (
-            <li key={`${i}-${address}`}>{address}</li>
-          ))}
-        </ul>
+        <AddressList addresses={list} />
         <small>Confirm the exact delivery destination with the customer.</small>
       </div>
     );
@@ -320,12 +382,27 @@ export function renderValue(r: Row, key: string): ReactNode {
     ) : (
       "No"
     );
-  if (key === "status" || key === "role" || key === "putawayStatus")
+  if (/(^|\.)phone$/.test(key))
+    return (
+      <a className="textLink" href={`tel:${String(v).replace(/[^+\d]/g, "")}`}>
+        {String(v)}
+      </a>
+    );
+  if (/(^|\.)email$/.test(key))
+    return (
+      <a className="textLink" href={`mailto:${v}`}>
+        {String(v)}
+      </a>
+    );
+  if (
+    ["role", "putawayStatus", "severity"].includes(key) ||
+    /(^|\.)status$/.test(key)
+  )
     return <Badge value={v} />;
-  if (key === "type" || key === "method" || key === "proofType")
+  if (["type", "method", "proofType", "trigger"].includes(key))
     return title(String(v));
   if (
-    /Amount$|Price$|^lineTotal$|^amount$|^balance$|^subtotal$|PurchaseValue$/.test(
+    /Amount$|Price$|^lineTotal$|^amount$|^balance$|^subtotal$|PurchaseValue$|^valueAtStake$/.test(
       key,
     )
   )
@@ -381,15 +458,23 @@ export function Details({ record, fields }: { record: Row; fields: string }) {
     </dl>
   );
 }
+export type Sort = {
+  keys: string[];
+  by: string;
+  order: string;
+  change: (by: string, order: "asc" | "desc") => void;
+};
 export function Table({
   records,
   columns,
   open,
   href,
   empty,
+  sort,
 }: {
   records: Row[];
   columns: string;
+  sort?: Sort;
   open?: (r: Row) => void;
   href?: (r: Row) => string;
   empty?: string;
@@ -401,9 +486,28 @@ export function Table({
       <table>
         <thead>
           <tr>
-            {fields.map((k) => (
-              <th key={k}>{heading(k)}</th>
-            ))}
+            {fields.map((k) => {
+              if (!sort?.keys.includes(k)) return <th key={k}>{heading(k)}</th>;
+              const active = sort.by === k;
+              const ascending = active && sort.order === "asc";
+              return (
+                <th
+                  key={k}
+                  aria-sort={
+                    active ? (ascending ? "ascending" : "descending") : "none"
+                  }
+                >
+                  <button
+                    type="button"
+                    className="sort"
+                    onClick={() => sort.change(k, ascending ? "desc" : "asc")}
+                  >
+                    {heading(k)}
+                    {active && (ascending ? <ArrowUp /> : <ArrowDown />)}
+                  </button>
+                </th>
+              );
+            })}
             {(open || href) && <th aria-label="Details" />}
           </tr>
         </thead>
@@ -425,7 +529,15 @@ export function Table({
                     </>
                   );
                   return (
-                    <td key={k}>
+                    <td
+                      key={k}
+                      data-label={heading(k)}
+                      data-empty={
+                        k !== "balance" && (at(r, k) ?? "") === ""
+                          ? ""
+                          : undefined
+                      }
+                    >
                       {index === 0 && link ? (
                         <Link className="cellLink" href={link}>
                           {content}
@@ -445,7 +557,7 @@ export function Table({
                   );
                 })}
                 {(open || href) && (
-                  <td>
+                  <td className="rowOpen">
                     {link ? (
                       <Link
                         aria-label={`View ${label(r)}`}
@@ -472,6 +584,37 @@ export function Table({
         </tbody>
       </table>
     </div>
+  );
+}
+/** Phones have no column headers, so sorting gets its own control there. */
+export function SortSelect({ sort }: { sort: Sort }) {
+  return (
+    <label className="sortSelect">
+      <span>Sort by</span>
+      <select
+        value={sort.by ? `${sort.by} ${sort.order || "desc"}` : ""}
+        onChange={(e) => {
+          const [by, order] = e.target.value.split(" ");
+          sort.change(by, order as "asc" | "desc");
+        }}
+      >
+        <option value="">Default order</option>
+        {sort.keys.flatMap((k) =>
+          (["asc", "desc"] as const).map((order) => (
+            <option key={k + order} value={`${k} ${order}`}>
+              {heading(k)}{" "}
+              {/(At|Date)$/.test(k)
+                ? order === "asc"
+                  ? "(oldest first)"
+                  : "(newest first)"
+                : order === "asc"
+                  ? "(low to high)"
+                  : "(high to low)"}
+            </option>
+          )),
+        )}
+      </select>
+    </label>
   );
 }
 export function Pagination({

@@ -23,9 +23,11 @@ import {
   handling,
   money,
   num,
+  type Role,
   type Row,
   row,
   rows,
+  supervisors,
   supplier,
   title,
 } from "@/lib/domain";
@@ -65,20 +67,40 @@ const metrics: Record<string, [string, string, typeof Package]> = {
   shipmentsByStatus: ["Shipments", "shipments", Truck],
   invoicesByStatus: ["Invoices", "invoices", FileText],
 };
-function StatusChart({ name, data }: { name: string; data: Row }) {
+/** Where each warning can be acted on, by role. */
+function attention(key: string, role: Role) {
+  if (key === "lowStock")
+    return allowed("restock", role) ? "/restock" : "/inventory";
+  if (key === "expiringSoon")
+    return supervisors.includes(role) ? "/reports/expiry" : "/inventory";
+  return `/${metrics[key][1]}`;
+}
+function StatusChart({
+  name,
+  path,
+  data,
+}: {
+  name: string;
+  path: string;
+  data: Row;
+}) {
   const max = Math.max(1, ...Object.values(data).map(Number));
   return (
     <section className="panel pad">
       <h2>{name} by status</h2>
       {!Object.keys(data).length && <Empty />}
       {Object.entries(data).map(([status, n]) => (
-        <div key={status} className="barRow">
+        <Link
+          key={status}
+          className="barRow"
+          href={`/${path}?status=${status}`}
+        >
           <span>{title(status)}</span>
           <div>
             <i style={{ width: `${(Number(n) / max) * 100}%` }} />
           </div>
           <strong>{String(n)}</strong>
-        </div>
+        </Link>
       ))}
     </section>
   );
@@ -157,7 +179,7 @@ export function Dashboard() {
       <div className="stats">
         {focus
           .filter((k) => k in stats)
-          .map((k, i) => {
+          .map((k) => {
             const [name, path, Icon] = metrics[k],
               value =
                 typeof stats[k] === "object"
@@ -168,11 +190,11 @@ export function Dashboard() {
                   : num(stats, k);
             const content = (
               <>
-                <div className={`tile tone${i}`}>
-                  <Icon />
-                </div>
                 <div>
-                  <span>{name}</span>
+                  <span>
+                    <Icon />
+                    {name}
+                  </span>
                   <strong>
                     {k === "totalOutstanding"
                       ? money(value)
@@ -196,7 +218,12 @@ export function Dashboard() {
       <div className="chartGrid">
         {user.role === admin && <MovementChart />}
         {groups.map((g) => (
-          <StatusChart key={g} name={metrics[g][0]} data={row(stats[g])} />
+          <StatusChart
+            key={g}
+            name={metrics[g][0]}
+            path={metrics[g][1]}
+            data={row(stats[g])}
+          />
         ))}
       </div>
       <div className="dashboardGrid">
@@ -265,13 +292,17 @@ export function Dashboard() {
               {secondary
                 .filter((k) => alerts.includes(k))
                 .map((k) => (
-                  <div className="metric" key={k}>
+                  <Link
+                    className="metric"
+                    key={k}
+                    href={attention(k, user.role)}
+                  >
                     <span>
-                      <TriangleAlert />
+                      {num(stats, k) > 0 && <TriangleAlert />}
                       {metrics[k][0]}
                     </span>
-                    <strong>{num(stats, k)}</strong>
-                  </div>
+                    <strong>{num(stats, k).toLocaleString()}</strong>
+                  </Link>
                 ))}
             </section>
           )}

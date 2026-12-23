@@ -50,8 +50,9 @@ export function normalizeError(status: number, problem: Problem = {}) {
     !/account is (blocked|not active|invited)/i.test(message)
   )
     message = defaults[403];
+  // 502 and 503 carry deliberate, readable messages (AI or Stripe unavailable).
   if (
-    status >= 500 ||
+    (status >= 500 && !([502, 503].includes(status) && problem.message)) ||
     message.length > 500 ||
     /stack trace|prisma\.|\n\s+at /i.test(message)
   )
@@ -87,17 +88,18 @@ type Options = {
   params?: Params;
   signal?: AbortSignal;
   public?: boolean;
+  timeout?: number;
 };
 async function send(path: string, options: Options): Promise<Response> {
-  const { method = "GET", body, params, signal } = options;
+  const { method = "GET", body, params, signal, timeout = 45000 } = options;
   try {
     return await fetch(url(path, params), {
       method,
       credentials: "include",
       cache: "no-store",
       signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
-        : AbortSignal.timeout(45000),
+        ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+        : AbortSignal.timeout(timeout),
       headers:
         body && !(body instanceof FormData)
           ? { "Content-Type": "application/json" }
@@ -106,6 +108,11 @@ async function send(path: string, options: Options): Promise<Response> {
     });
   } catch (e) {
     if (signal?.aborted) throw e;
+    if (e instanceof DOMException && e.name === "TimeoutError")
+      throw new ApiError(
+        0,
+        "This is taking longer than expected. Refresh in a moment to check the result before trying again.",
+      );
     throw new ApiError(
       0,
       "Unable to reach StockFlow. Check your connection and retry.",

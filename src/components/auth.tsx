@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { api, endSession, sessionReady } from "@/lib/apiClient";
 import { Brand, Problem } from "./shared";
@@ -97,6 +97,9 @@ export default function Auth({
       : "login"
     : mode;
   const [name, description, submit] = copy[page];
+  useEffect(() => {
+    document.title = `${name} | StockFlow`;
+  }, [name]);
   const login = page === "login",
     change = page === "change-password",
     forgot = page === "forgot-password",

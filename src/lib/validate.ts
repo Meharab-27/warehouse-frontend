@@ -2,8 +2,18 @@ import { z } from "zod";
 import { at, num, type Row, str, today } from "./domain";
 import { type Action, type Field, lineFields } from "./forms";
 
-function fail(message: string): never {
-  throw Error(message);
+/** A validation message tied to the input it belongs to. */
+export class FieldError extends Error {
+  constructor(
+    message: string,
+    public field = "",
+    public line?: number,
+  ) {
+    super(message);
+  }
+}
+function fail(message: string, field?: string): never {
+  throw new FieldError(message, field);
 }
 function fieldsPayload(fields: Field[], values: Row) {
   const result: Row = {};
@@ -26,7 +36,7 @@ function fieldsPayload(fields: Field[], values: Row) {
         !v.size ||
         v.size > 5 * 1024 * 1024
       )
-        fail("Choose an image no larger than 5 MB.");
+        fail("Choose an image no larger than 5 MB.", f.key);
       result[f.key] = v;
       continue;
     }
@@ -38,7 +48,7 @@ function fieldsPayload(fields: Field[], values: Row) {
             .split(/\r?\n/)
             .map((x) => x.trim())
             .filter(Boolean);
-      if (lines.length > 20) fail("Use up to 20 lines.");
+      if (lines.length > 20) fail("Use up to 20 lines.", f.key);
       if (
         f.key === "photos" &&
         lines.some(
@@ -48,17 +58,17 @@ function fieldsPayload(fields: Field[], values: Row) {
             l.length > 2048,
         )
       )
-        fail("Provide a valid photo URL on each line.");
+        fail("Provide a valid photo URL on each line.", f.key);
       if (
         f.key === "deliveryAddresses" &&
         lines.some((l) => typeof l === "string" && l.length > 1000)
       )
-        fail("Addresses must be at most 1,000 characters.");
+        fail("Addresses must be at most 1,000 characters.", f.key);
       if (lines.length || v != null) result[f.key] = lines;
       continue;
     }
     if (!raw) {
-      if (f.required) fail(`Please complete ${label}.`);
+      if (f.required) fail(`Please complete ${label}.`, f.key);
       if (f.nullable) result[f.key] = null;
       continue;
     }
@@ -70,29 +80,29 @@ function fieldsPayload(fields: Field[], values: Row) {
         (f.min !== undefined && value < f.min) ||
         (f.max !== undefined && value > f.max)
       )
-        fail(`Check the amount for ${label}.`);
+        fail(`Check the amount for ${label}.`, f.key);
       if (f.kind === "money" && !/^\d+(\.\d{1,2})?$/.test(raw))
-        fail("Use at most two decimal places.");
+        fail("Use at most two decimal places.", f.key);
       result[f.key] = value;
       continue;
     }
     if (f.kind === "uuid" && !z.uuid().safeParse(raw).success)
-      fail(`Enter a valid ID for ${label}.`);
+      fail(`Enter a valid ID for ${label}.`, f.key);
     if (f.kind === "email" && !z.email().safeParse(raw).success)
-      fail("Enter a valid email address.");
+      fail("Enter a valid email address.", f.key);
     if (
       f.kind === "url" &&
       (!z.url().safeParse(raw).success || !/^https?:\/\//i.test(raw))
     )
-      fail("Enter an HTTP or HTTPS address.");
+      fail("Enter an HTTP or HTTPS address.", f.key);
     if (f.kind === "date") {
       const normalized = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(raw)
         ? raw.slice(0, 10)
         : raw;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized))
-        fail(`Enter a valid date for ${label} (YYYY-MM-DD).`);
+        fail(`Enter a valid date for ${label} (YYYY-MM-DD).`, f.key);
       if (f.future && normalized < today())
-        fail("Choose today or a future date.");
+        fail("Choose today or a future date.", f.key);
       result[f.key] = normalized;
       continue;
     }
@@ -101,10 +111,11 @@ function fieldsPayload(fields: Field[], values: Row) {
       f.future &&
       new Date(raw).getTime() <= Date.now()
     )
-      fail("Choose a future date and time.");
+      fail("Choose a future date and time.", f.key);
     if (f.max && raw.length > f.max)
-      fail(`Shorten ${label} to ${f.max} characters.`);
-    if (f.options && !f.options.includes(raw)) fail(`Select a valid ${label}.`);
+      fail(`Shorten ${label} to ${f.max} characters.`, f.key);
+    if (f.options && !f.options.includes(raw))
+      fail(`Select a valid ${label}.`, f.key);
     result[f.key] =
       f.kind === "datetime-local" ? new Date(raw).toISOString() : raw;
   }
@@ -115,7 +126,8 @@ export function payload(a: Action, form: Row, lines: Row[]) {
     ...fieldsPayload(a.fields?.(form) || [], form),
     ...a.fixed,
   };
-  if (body.quantityChange === 0) fail("Stock change must be nonzero.");
+  if (body.quantityChange === 0)
+    fail("Stock change must be nonzero.", "quantityChange");
   if (a.upload) {
     const data = new FormData();
     for (const [key, v] of Object.entries(body))
@@ -127,13 +139,20 @@ export function payload(a: Action, form: Row, lines: Row[]) {
     if (body.destinationCode && body.destinationWarehouseId)
       fail(
         "Choose either a destination warehouse or enter an Other destination ID, not both.",
+        "destinationCode",
       );
     body.destinationWarehouseId ||= body.destinationCode;
     delete body.destinationCode;
     if (!body.destinationWarehouseId)
-      fail("Select a destination warehouse or enter an Other destination ID.");
+      fail(
+        "Select a destination warehouse or enter an Other destination ID.",
+        "destinationWarehouseId",
+      );
     if (body.sourceWarehouseId === body.destinationWarehouseId)
-      fail("Source and destination warehouses must be different.");
+      fail(
+        "Source and destination warehouses must be different.",
+        "destinationWarehouseId",
+      );
   }
   if (a.lines === "sales" && body.warehouseCode) {
     body.warehouseId = body.warehouseCode;
@@ -141,7 +160,7 @@ export function payload(a: Action, form: Row, lines: Row[]) {
   }
   const seen = new Set<string>(),
     allocated = new Map<unknown, number>();
-  const items = lines.map((line) => {
+  const toItem = (line: Row) => {
     const item = fieldsPayload(lineFields(a, line, form), line);
     const sum = (...keys: string[]) =>
       keys.reduce((n, k) => n + num(item, k), 0);
@@ -149,7 +168,7 @@ export function payload(a: Action, form: Row, lines: Row[]) {
       at(line, "product.isActive") === false &&
       ["purchase", "sales", "transfer"].includes(String(a.lines))
     )
-      fail("Remove inactive products before submitting.");
+      fail("Remove inactive products before submitting.", "productId");
     if (a.lines === "transfer") {
       if (
         typeof line.batchAvailable === "number" &&
@@ -158,6 +177,7 @@ export function payload(a: Action, form: Row, lines: Row[]) {
       )
         fail(
           `Requested quantity (${num(item, "quantity")}) exceeds available batch stock (${line.batchAvailable}).`,
+          "quantity",
         );
     }
     if (a.lines === "grn") {
@@ -166,12 +186,13 @@ export function payload(a: Action, form: Row, lines: Row[]) {
       if (!total || total > num(line, "remaining"))
         fail(
           "Each receipt line must be positive and within the remaining ordered quantity.",
+          "acceptedQuantity",
         );
       if (
         item.manufactureDate &&
         str(item, "manufactureDate") > str(item, "expiryDate")
       )
-        fail("Manufacture must precede expiry.");
+        fail("Manufacture must precede expiry.", "manufactureDate");
     }
     if (a.lines === "putaway") {
       item.grnItemId = line.id;
@@ -183,7 +204,10 @@ export function payload(a: Action, form: Row, lines: Row[]) {
     if (a.lines === "receive") {
       item.transferItemId = line.id;
       if (sum("receivedQuantity", "damagedQuantity") > num(line, "quantity"))
-        fail("The received and damaged total exceeds the dispatch.");
+        fail(
+          "The received and damaged total exceeds the dispatch.",
+          "receivedQuantity",
+        );
     }
     if (a.lines === "return") {
       item.salesOrderItemId = line.id;
@@ -197,14 +221,31 @@ export function payload(a: Action, form: Row, lines: Row[]) {
       )
         fail(
           "Check the good and damaged quantity against the dispatched total.",
+          "goodQuantity",
         );
     }
     const unique =
       String(item.productId || item.warehouseId || line.id) +
       String(item.batchId || item.locationId || "");
-    if (seen.has(unique)) fail("Combine duplicate lines before submitting.");
+    if (seen.has(unique))
+      fail(
+        "Combine duplicate lines before submitting.",
+        a.lines === "levels"
+          ? "warehouseId"
+          : a.lines === "putaway"
+            ? "locationId"
+            : "productId",
+      );
     seen.add(unique);
     return item;
+  };
+  const items = lines.map((line, index) => {
+    try {
+      return toItem(line);
+    } catch (e) {
+      if (e instanceof FieldError) e.line = index;
+      throw e;
+    }
   });
   if (
     a.lines === "putaway" &&

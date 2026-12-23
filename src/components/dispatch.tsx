@@ -1,9 +1,18 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, Truck } from "lucide-react";
-import { type FormEvent, useId, useMemo, useState } from "react";
+import { Truck } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
 import { ApiError, api } from "@/lib/apiClient";
-import { type DriverOption, num, type Row, row, rows, str } from "@/lib/domain";
+import {
+  type DriverOption,
+  num,
+  type Row,
+  row,
+  rows,
+  str,
+  uuid,
+} from "@/lib/domain";
 import { useEligibleDrivers } from "@/lib/drivers";
+import { Picker } from "./picker";
 import {
   Details,
   Dialog,
@@ -25,11 +34,10 @@ export function AssignDriverDispatchDialog({
   const { notify } = useWorkspace();
   const client = useQueryClient();
   const [driverId, setDriverId] = useState("");
-  const [search, setSearch] = useState("");
+  const [manualId, setManualId] = useState("");
   const [error, setError] = useState<Error>();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const selectId = useId();
-  const searchId = useId();
 
   const salesOrderId = str(initialOrder, "id");
   const latestOrderQuery = useData<Row>(
@@ -45,17 +53,16 @@ export function AssignDriverDispatchDialog({
   const driversQuery = useEligibleDrivers(warehouseId, !!warehouseId);
   const drivers: DriverOption[] = driversQuery.data ?? [];
 
-  const filteredDrivers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return drivers;
-    return drivers.filter((d) =>
-      [d.name, d.vehicleNumber, d.licenceNumber]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
-    );
-  }, [drivers, search]);
-
-  const selectedDriver = drivers.find((d) => d.id === driverId);
+  // Some API versions have no driver directory for managers. They can still
+  // dispatch with an ID from an administrator; the server checks it.
+  const noDirectory =
+    driversQuery.error instanceof ApiError &&
+    [400, 403, 404].includes(driversQuery.error.status);
+  const selectedDriver: DriverOption | undefined = noDirectory
+    ? uuid.test(manualId.trim())
+      ? { id: manualId.trim(), name: "Driver from ID" }
+      : undefined
+    : drivers.find((d) => d.id === driverId);
   const totalUnits = rows(order.items).reduce(
     (sum, item) => sum + num(item, "quantity"),
     0,
@@ -178,24 +185,25 @@ export function AssignDriverDispatchDialog({
           <fieldset disabled={dispatch.isPending || !eligible}>
             <div className="stack">
               <div>
-                <label htmlFor={searchId}>Search active drivers</label>
-                <div className="inputIcon">
-                  <Search />
-                  <input
-                    id={searchId}
-                    type="search"
-                    placeholder="Filter by name, vehicle, or licence"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div>
                 <label htmlFor={selectId}>
                   Active driver <span className="star">*</span>
                 </label>
-                {driversQuery.error ? (
+                {noDirectory ? (
+                  <>
+                    <input
+                      id={selectId}
+                      value={manualId}
+                      placeholder="Driver ID"
+                      autoComplete="off"
+                      onChange={(e) => setManualId(e.target.value)}
+                    />
+                    <small>
+                      The driver list isn’t available to your account. Ask an
+                      administrator for the driver’s assignment ID, shown on
+                      their user page.
+                    </small>
+                  </>
+                ) : driversQuery.error ? (
                   <Problem
                     error={driversQuery.error}
                     retry={() => driversQuery.refetch()}
@@ -209,24 +217,23 @@ export function AssignDriverDispatchDialog({
                     administrator to activate and assign a driver first.
                   </output>
                 ) : (
-                  <select
+                  <Picker
                     id={selectId}
-                    required
+                    field="driverId"
                     value={driverId}
-                    onChange={(e) => setDriverId(e.target.value)}
-                  >
-                    <option value="">Select an active driver…</option>
-                    {filteredDrivers.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                        {d.vehicleNumber ? ` · ${d.vehicleNumber}` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    change={setDriverId}
+                    placeholder="Search by name, vehicle or licence…"
+                    choices={drivers.map((d) => ({
+                      value: d.id,
+                      label: [d.name, d.vehicleNumber, d.licenceNumber]
+                        .filter(Boolean)
+                        .join(" · "),
+                    }))}
+                  />
                 )}
               </div>
 
-              {selectedDriver && (
+              {selectedDriver && !noDirectory && (
                 <div className="line">
                   <div className="lineHeading">
                     <strong className="inline">
@@ -278,7 +285,7 @@ export function AssignDriverDispatchDialog({
               orderVersion === undefined ||
               latestOrderQuery.isFetching ||
               driversQuery.isLoading ||
-              !!driversQuery.error
+              (!!driversQuery.error && !noDirectory)
             }
           >
             {dispatch.isPending ? "Dispatching…" : "Confirm Dispatch"}

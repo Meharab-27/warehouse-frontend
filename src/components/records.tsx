@@ -9,6 +9,7 @@ import {
   Plus,
 } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Socket } from "socket.io-client";
 import { ApiError, api } from "@/lib/apiClient";
@@ -39,6 +40,7 @@ import { useOrderRooms } from "@/lib/realtime";
 import { AssignDriverDispatchDialog } from "./dispatch";
 import { FormDialog, useOptions } from "./forms";
 import {
+  AddressList,
   Badge,
   Details,
   DownloadButton,
@@ -288,6 +290,12 @@ export function RecordDetails({
   const { user } = useWorkspace();
   const [action, setAction] = useState<Action>();
   const [dispatchOpen, setDispatchOpen] = useState(false);
+  const returned = useSearchParams().get("payment");
+  const payable =
+    section === "invoices" &&
+    user.role === customer &&
+    ["UNPAID", "PARTIALLY_PAID"].includes(str(r, "status"));
+  const stripe = useData<Row>("/payments/stripe/config", {}, payable);
   const id = str(r, "id"),
     role = user.role;
   const order = section === "sales-orders";
@@ -295,7 +303,9 @@ export function RecordDetails({
   const orderId = order ? id : str(r, "salesOrderId");
   useOrderRooms(socket, orderId);
   const options = actions(section, user, r, warehouse).filter(
-    (a) => !(order && a.path.endsWith("/dispatch")),
+    (a) =>
+      !(order && a.path.endsWith("/dispatch")) &&
+      !(a.checkout && !stripe.data?.data.configured),
   );
   const dispatchOrder: Row | undefined = order
     ? r
@@ -387,6 +397,24 @@ export function RecordDetails({
           </button>
         ))}
       </Header>
+      {section === "invoices" && returned === "success" && (
+        <output className="notice info">
+          {r.status === "PAID"
+            ? "Thank you. This invoice is paid."
+            : "Thank you. Your payment is being confirmed and will show here shortly."}
+        </output>
+      )}
+      {section === "invoices" && returned === "cancelled" && (
+        <output className="notice">
+          Payment cancelled. You haven’t been charged.
+        </output>
+      )}
+      {payable && stripe.data?.data.configured === false && (
+        <output className="notice">
+          Online payment isn’t available right now. Contact sales to arrange a
+          bank transfer or cash payment.
+        </output>
+      )}
       {r.refundRequired === true && (
         <div className="problem">
           This invoice requires a manual refund. Review the payment history.
@@ -416,7 +444,7 @@ export function RecordDetails({
       <section className="panel pad">
         <div className="sectionTitle">
           {image && <Photo src={image} alt={label(r)} />}
-          <h2>{pages[section].name}</h2>
+          <h2>Details</h2>
           {state !== undefined && <Badge value={state} />}
         </div>
         <Details
@@ -737,7 +765,9 @@ function DeliveryAddresses({ id, shipment }: { id: string; shipment: Row }) {
       <dl className="facts">
         <div>
           <dt>Customer delivery address</dt>
-          <dd>{addresses[0]}</dd>
+          <dd>
+            <AddressList addresses={addresses} />
+          </dd>
         </div>
       </dl>
     );
@@ -747,11 +777,7 @@ function DeliveryAddresses({ id, shipment }: { id: string; shipment: Row }) {
         <div>
           <dt>Customer delivery addresses</dt>
           <dd>
-            <ul className="addressList">
-              {addresses.map((address, i) => (
-                <li key={`${i}-${address}`}>{address}</li>
-              ))}
-            </ul>
+            <AddressList addresses={addresses} />
           </dd>
         </div>
       </dl>

@@ -18,10 +18,12 @@ import {
   assigned,
   at,
   buying,
+  canDispatch,
   canView,
   customer,
   destination,
   handling,
+  isPoCreator,
   label,
   num,
   pages,
@@ -33,6 +35,7 @@ import {
 } from "@/lib/domain";
 import { type Action, actions, editor } from "@/lib/forms";
 import { useOrderRooms } from "@/lib/realtime";
+import { AssignDriverDispatchDialog } from "./dispatch";
 import { FormDialog, useOptions } from "./forms";
 import {
   Badge,
@@ -70,13 +73,13 @@ const info: Record<string, string> = {
     "type product.name product.sku warehouse.name location.code batch.batchNumber quantity referenceType referenceNumber reason note createdBy.name createdAt",
   "purchase-orders":
     "supplier.companyName warehouse.name expectedDate confirmedDeliveryDate totalAmount createdBy.name approvedBy.name notes rejectionReason cancellationReason closeReason supplierRating supplierRatingComment",
-  grns: "purchaseOrder.poNumber warehouse.name purchaseOrder.supplier.companyName requiresReview reviewNote reviewedBy.name createdBy.name",
+  grns: "purchaseOrder.poNumber warehouse.name purchaseOrder.supplier.companyName requiresReview putawayStatus putawayCompleted pendingPutawayQuantity reviewNote reviewedBy.name createdBy.name",
   transfers:
     "sourceWarehouse.name destinationWarehouse.name requestedBy.name approvedBy.name notes rejectionReason cancellationReason",
   "sales-orders":
-    "customer.name customer.phone customer.deliveryAddresses warehouse.name createdBy.name totalAmount notes cancellationReason shipment.shipmentNumber shipment.driver.name invoice.invoiceNumber",
+    "customer.name customer.phone customer.deliveryAddresses warehouse.name createdBy.name totalAmount notes cancellationReason shipment.shipmentNumber shipment.challanNumber shipment.driver.name shipment.driver.vehicleNumber shipment.driver.licenceNumber invoice.invoiceNumber invoice.status",
   shipments:
-    "challanNumber salesOrder.orderNumber salesOrder.customer.name salesOrder.customer.phone salesOrder.customer.contactPerson salesOrder.warehouse.name salesOrder.notes driver.name driver.phone rescheduledFor failureReason proofType receivedByName proofUrl returnNote",
+    "challanNumber salesOrder.orderNumber salesOrder.customer.name salesOrder.customer.phone salesOrder.customer.contactPerson salesOrder.warehouse.name salesOrder.notes driver.name driver.phone driver.vehicleNumber driver.licenceNumber salesOrder.invoice.invoiceNumber salesOrder.invoice.status rescheduledFor failureReason proofType receivedByName proofUrl returnNote",
   invoices:
     "salesOrder.orderNumber customer.name customer.billingAddress subtotal discountAmount taxAmount totalAmount paidAmount balance issuedAt dueDate refundRequired voidReason",
   payments:
@@ -283,13 +286,35 @@ export function RecordDetails({
 }: RecordProps & { record: Row; warehouse?: string; close?: () => void }) {
   const { user } = useWorkspace();
   const [action, setAction] = useState<Action>();
+  const [dispatchOpen, setDispatchOpen] = useState(false);
   const id = str(r, "id"),
     role = user.role;
   const order = section === "sales-orders";
   const purchase = section === "purchase-orders";
   const orderId = order ? id : str(r, "salesOrderId");
   useOrderRooms(socket, orderId);
-  const options = actions(section, user, r, warehouse);
+  const options = actions(section, user, r, warehouse).filter(
+    (a) => !(order && a.path.endsWith("/dispatch")),
+  );
+  const dispatchOrder: Row | undefined = order
+    ? r
+    : section === "shipments"
+      ? {
+          ...row(r.salesOrder),
+          id: str(r, "salesOrderId") || str(r, "salesOrder.id"),
+          warehouseId:
+            str(r, "salesOrder.warehouseId") ||
+            str(r, "salesOrder.warehouse.id"),
+        }
+      : undefined;
+  const dispatchShipment: Row | undefined =
+    section === "shipments"
+      ? r
+      : order && r.shipment
+        ? row(r.shipment)
+        : undefined;
+  const showDispatch =
+    !!dispatchOrder && canDispatch(user, dispatchOrder, dispatchShipment);
   if (section === "products" && r.isActive && role === customer) {
     const cart = editor("sales-orders", user, "");
     if (cart)
@@ -320,6 +345,9 @@ export function RecordDetails({
     customers: r.customerId,
     suppliers: r.supplierId,
     products: r.productId,
+    ...(role === admin && ["suppliers", "customers"].includes(section)
+      ? { users: r.userId || at(r, "user.id") }
+      : {}),
   };
   return (
     <div className={close ? "pad stack" : "stack"}>
@@ -338,11 +366,20 @@ export function RecordDetails({
             Invoice PDF
           </DownloadButton>
         )}
+        {showDispatch && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setDispatchOpen(true)}
+          >
+            Assign Driver & Dispatch
+          </button>
+        )}
         {options.map((a, i) => (
           <button
             key={a.name}
             type="button"
-            className={a.danger ? "warn" : !i ? "primary" : ""}
+            className={a.danger ? "warn" : !i && !showDispatch ? "primary" : ""}
             onClick={() => setAction(a)}
           >
             {a.name}
@@ -354,6 +391,27 @@ export function RecordDetails({
           This invoice requires a manual refund. Review the payment history.
         </div>
       )}
+      {purchase &&
+        buying.includes(role) &&
+        r.status === "DRAFT" &&
+        isPoCreator(user, r) && (
+          <output className="notice">
+            Another Purchase Manager or Admin must approve this purchase order.
+            Self-approval is not allowed.
+          </output>
+        )}
+      {section === "grns" &&
+        r.putawayStatus === "PENDING" &&
+        num(r, "pendingPutawayQuantity") > 0 && (
+          <output className="notice">
+            {num(r, "pendingPutawayQuantity")} accepted unit
+            {num(r, "pendingPutawayQuantity") === 1 ? "" : "s"} awaiting bin
+            putaway.{" "}
+            {r.requiresReview && r.status !== "REVIEWED"
+              ? "A Warehouse Manager must review this receipt before putaway."
+              : "Stock will be posted to inventory after putaway is completed."}
+          </output>
+        )}
       <section className="panel pad">
         <div className="sectionTitle">
           {image && <Photo src={image} alt={label(r)} />}
@@ -519,6 +577,16 @@ export function RecordDetails({
           action={action}
           close={(ok) => {
             setAction(undefined);
+            if (ok) close?.();
+          }}
+        />
+      )}
+      {dispatchOpen && dispatchOrder && (
+        <AssignDriverDispatchDialog
+          salesOrder={dispatchOrder}
+          shipment={dispatchShipment}
+          close={(ok) => {
+            setDispatchOpen(false);
             if (ok) close?.();
           }}
         />

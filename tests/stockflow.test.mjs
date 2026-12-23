@@ -6,7 +6,15 @@ import {
   sessionReady,
   url,
 } from "../.next/test/apiClient.js";
-import { allowed, balance, canView, roles } from "../.next/test/domain.js";
+import {
+  allowed,
+  balance,
+  canDispatch,
+  canView,
+  emailFeedback,
+  isPoCreator,
+  roles,
+} from "../.next/test/domain.js";
 import { actions, editor, initialLines } from "../.next/test/forms.js";
 import { payload } from "../.next/test/validate.js";
 
@@ -123,7 +131,13 @@ test("putaway enforces full allocations and allows split bins", () => {
   const a = action(
     "grns",
     "WAREHOUSE_MANAGER",
-    { status: "REVIEWED", items: [{ id: "i", acceptedQuantity: 7 }] },
+    {
+      warehouseId: "local",
+      status: "REVIEWED",
+      putawayStatus: "PENDING",
+      pendingPutawayQuantity: 7,
+      items: [{ id: "i", acceptedQuantity: 7 }],
+    },
     "putaway",
   );
   const [line] = initialLines(a);
@@ -238,4 +252,378 @@ test("refresh failure ends a session without retry loops", async (t) => {
   assert.equal(mock.mock.callCount(), 2);
   await assert.rejects(api("/auth/login", { method: "POST", public: true }));
   assert.equal(mock.mock.callCount(), 3);
+});
+test("PO role matrix, self-approval check, and close reason rules", () => {
+  const po = (status, extra = {}) => ({
+    id: "po-1",
+    poNumber: "PO-20261223-F6AF34",
+    warehouseId: "local",
+    supplierId: "supplier",
+    status,
+    createdById: "other",
+    version: 3,
+    ...extra,
+  });
+  const names = (role, r) =>
+    actions("purchase-orders", user(role), r).map((a) => a.name);
+
+  // ADMIN and PURCHASE_MANAGER
+  for (const role of ["ADMIN", "PURCHASE_MANAGER"]) {
+    assert.equal(
+      isPoCreator(user(role), po("DRAFT", { createdById: "me" })),
+      true,
+    );
+    assert.equal(
+      isPoCreator(
+        user(role),
+        po("DRAFT", { createdById: undefined, createdBy: { id: "me" } }),
+      ),
+      true,
+    );
+    assert.deepEqual(names(role, po("DRAFT", { createdById: "me" })), [
+      "Edit purchase order",
+      "Cancel order",
+    ]);
+    assert.deepEqual(names(role, po("DRAFT")), [
+      "Edit purchase order",
+      "Approve order",
+      "Cancel order",
+    ]);
+    assert.deepEqual(names(role, po("APPROVED")), [
+      "Send to supplier",
+      "Reject approval",
+      "Cancel order",
+    ]);
+    assert.deepEqual(names(role, po("SENT")), ["Cancel order"]);
+    assert.deepEqual(names(role, po("SENT", { grns: [{}] })), []);
+    assert.deepEqual(names(role, po("PARTIALLY_RECEIVED")), ["Close order"]);
+    assert.deepEqual(names(role, po("RECEIVED")), ["Close order"]);
+    assert.deepEqual(names(role, po("CLOSED")), ["Rate supplier"]);
+    assert.deepEqual(names(role, po("CLOSED", { supplierRating: 5 })), []);
+    assert.throws(() =>
+      payload(
+        action("purchase-orders", role, po("PARTIALLY_RECEIVED"), "close"),
+        {},
+        [],
+      ),
+    );
+    assert.deepEqual(
+      payload(action("purchase-orders", role, po("RECEIVED"), "close"), {}, []),
+      { version: 3 },
+    );
+  }
+
+  // WAREHOUSE_MANAGER and WAREHOUSE_STAFF
+  for (const role of ["WAREHOUSE_MANAGER", "WAREHOUSE_STAFF"]) {
+    assert.deepEqual(names(role, po("DRAFT")), []);
+    assert.deepEqual(names(role, po("APPROVED")), []);
+    assert.deepEqual(names(role, po("SENT")), ["Receive goods"]);
+    assert.deepEqual(names(role, po("PARTIALLY_RECEIVED")), ["Receive goods"]);
+    assert.deepEqual(names(role, po("RECEIVED")), []);
+    assert.deepEqual(names(role, po("CLOSED")), []);
+    assert.deepEqual(names(role, po("SENT", { warehouseId: "other" })), []);
+  }
+
+  // SUPPLIER
+  assert.equal(canView(user("SUPPLIER"), "purchase-orders", po("DRAFT")), true);
+  assert.equal(
+    canView(
+      user("SUPPLIER"),
+      "purchase-orders",
+      po("DRAFT", { supplierId: "other" }),
+    ),
+    false,
+  );
+  assert.deepEqual(names("SUPPLIER", po("DRAFT")), []);
+  assert.deepEqual(names("SUPPLIER", po("APPROVED")), []);
+  assert.deepEqual(names("SUPPLIER", po("SENT")), ["Confirm delivery date"]);
+  assert.deepEqual(names("SUPPLIER", po("PARTIALLY_RECEIVED")), [
+    "Confirm delivery date",
+  ]);
+  assert.deepEqual(names("SUPPLIER", po("RECEIVED")), []);
+});
+test("email delivery feedback warns when PO send or invite email fails", () => {
+  const poFail = emailFeedback(
+    "/purchase-orders/123/send",
+    "POST",
+    {
+      emailSent: false,
+      emailError: "SMTP timeout",
+      emailErrorCode: "ETIMEDOUT",
+    },
+    "Purchase order sent",
+  );
+  assert.equal(poFail.tone, "warning");
+  assert.match(poFail.message, /SMTP timeout/);
+  assert.match(poFail.message, /ETIMEDOUT/);
+
+  const poOk = emailFeedback(
+    "/purchase-orders/123/send",
+    "POST",
+    { emailSent: true },
+    "Purchase order sent",
+  );
+  assert.equal(poOk.tone, "success");
+
+  for (const path of [
+    "/users",
+    "/suppliers",
+    "/customers",
+    "/users/123/resend-invite",
+  ]) {
+    const fail = emailFeedback(
+      path,
+      "POST",
+      { emailSent: false, emailError: "Auth failed" },
+      "Created",
+    );
+    assert.equal(fail.tone, "warning");
+    assert.match(fail.message, /invitation email/i);
+    assert.match(fail.message, /Auth failed/);
+  }
+});
+test("GRN putaway visibility, payload, and optional inline bin rules", () => {
+  const grn = (extra = {}) => ({
+    id: "grn-1",
+    grnNumber: "GRN-20261223-51FDE1",
+    warehouseId: "local",
+    status: "REVIEWED",
+    requiresReview: true,
+    putawayStatus: "PENDING",
+    putawayCompleted: false,
+    pendingPutawayQuantity: 60,
+    items: [
+      {
+        id: "item-1",
+        productId: "p-rice",
+        batchNumber: "QA-BATCH-001",
+        acceptedQuantity: 60,
+      },
+    ],
+    ...extra,
+  });
+  const names = (role, r) => actions("grns", user(role), r).map((a) => a.name);
+
+  // Eligible REVIEWED + PENDING GRN for assigned warehouse roles
+  for (const role of ["WAREHOUSE_MANAGER", "WAREHOUSE_STAFF"]) {
+    const act = action("grns", role, grn(), "putaway");
+    assert.equal(act?.name, "Putaway to Bin");
+    assert.equal(act?.warehouse, "local");
+    const [line] = initialLines(act);
+    assert.deepEqual(
+      payload(act, {}, [{ ...line, locationId: "bin-qa-b01", quantity: 60 }]),
+      {
+        entries: [
+          {
+            grnItemId: "item-1",
+            locationId: "bin-qa-b01",
+            quantity: 60,
+          },
+        ],
+      },
+    );
+  }
+
+  // Clean non-review GRN with PENDING putaway is eligible
+  assert(
+    names(
+      "WAREHOUSE_STAFF",
+      grn({ status: "RECEIVED", requiresReview: false }),
+    ).includes("Putaway to Bin"),
+  );
+
+  // Unreviewed problematic GRN cannot be put away
+  assert(
+    !names(
+      "WAREHOUSE_MANAGER",
+      grn({ status: "RECEIVED", requiresReview: true }),
+    ).includes("Putaway to Bin"),
+  );
+  assert(
+    !names(
+      "WAREHOUSE_STAFF",
+      grn({ status: "RECEIVED", requiresReview: true }),
+    ).includes("Putaway to Bin"),
+  );
+
+  // Completed or NOT_REQUIRED cannot be put away
+  assert(
+    !names(
+      "WAREHOUSE_MANAGER",
+      grn({ putawayStatus: "COMPLETED", pendingPutawayQuantity: 0 }),
+    ).includes("Putaway to Bin"),
+  );
+  assert(
+    !names(
+      "WAREHOUSE_MANAGER",
+      grn({ putawayStatus: "NOT_REQUIRED", pendingPutawayQuantity: 0 }),
+    ).includes("Putaway to Bin"),
+  );
+
+  // Unassigned warehouse and unauthorized roles cannot put away
+  assert.deepEqual(
+    names("WAREHOUSE_MANAGER", grn({ warehouseId: "other" })),
+    [],
+  );
+  assert.deepEqual(names("WAREHOUSE_STAFF", grn({ warehouseId: "other" })), []);
+  for (const role of [
+    "ADMIN",
+    "PURCHASE_MANAGER",
+    "SALES_OFFICER",
+    "DRIVER",
+    "SUPPLIER",
+    "CUSTOMER",
+  ]) {
+    assert.deepEqual(names(role, grn()), []);
+  }
+
+  // Optional inline bin on Receive goods: allowed only when clean
+  const receive = action(
+    "purchase-orders",
+    "WAREHOUSE_MANAGER",
+    {
+      warehouseId: "local",
+      status: "SENT",
+      items: [{ productId: "p", quantity: 60, acceptedQuantity: 0 }],
+    },
+    "grns",
+  );
+  assert.equal(receive?.warehouse, "local");
+  const [grnLine] = initialLines(receive);
+  const cleanWithBin = payload(receive, {}, [
+    { ...grnLine, acceptedQuantity: 60, locationId: "bin-qa-b01" },
+  ]);
+  assert.equal(cleanWithBin.items[0].locationId, "bin-qa-b01");
+  const damagedWithBin = payload(receive, {}, [
+    {
+      ...grnLine,
+      acceptedQuantity: 58,
+      damagedQuantity: 2,
+      locationId: "bin-qa-b01",
+    },
+  ]);
+  assert.equal(damagedWithBin.items[0].locationId, undefined);
+});
+test("editing a DRAFT PO normalizes ISO expectedDate to YYYY-MM-DD without shifting", () => {
+  const existing = {
+    id: "po-d88466",
+    poNumber: "PO-20261223-D88466",
+    status: "DRAFT",
+    supplierId: "supplier",
+    warehouseId: "local",
+    expectedDate: "2030-06-15T00:00:00.000Z",
+    version: 1,
+    items: [{ productId: "p-rice", quantity: 50, unitPrice: 900 }],
+  };
+  const edit = editor("purchase-orders", user("ADMIN"), "local", existing);
+  assert.equal(edit.initial.expectedDate, "2030-06-15");
+
+  // Unchanged expectedDate (even if raw ISO string is passed directly)
+  const unchanged = payload(
+    edit,
+    { ...existing, expectedDate: "2030-06-15T00:00:00.000Z" },
+    [{ productId: "p-rice", quantity: 80, unitPrice: 950 }],
+  );
+  assert.equal(unchanged.expectedDate, "2030-06-15");
+  assert.equal(unchanged.items[0].quantity, 80);
+  assert.equal(unchanged.items[0].unitPrice, 950);
+  assert.equal(
+    unchanged.items[0].quantity * unchanged.items[0].unitPrice,
+    76000,
+  );
+  assert.equal(unchanged.version, 1);
+
+  // Changed expectedDate
+  const changed = payload(edit, { ...existing, expectedDate: "2030-07-01" }, [
+    { productId: "p-rice", quantity: 80, unitPrice: 950 },
+  ]);
+  assert.equal(changed.expectedDate, "2030-07-01");
+
+  // Cleared optional expectedDate
+  const cleared = payload(edit, { ...existing, expectedDate: "" }, [
+    { productId: "p-rice", quantity: 80, unitPrice: 950 },
+  ]);
+  assert.equal(cleared.expectedDate, null);
+});
+test("Assign Driver & Dispatch RBAC, status guards, and dedicated driver lookup", () => {
+  const so = (extra = {}) => ({
+    id: "so-id-1",
+    orderNumber: "SO-20261223-A4844E",
+    warehouseId: "local",
+    status: "PACKED",
+    version: 4,
+    shipment: {
+      id: "shp-id-1",
+      shipmentNumber: "SHP-20261223-819191",
+      status: "PACKED",
+      version: 9,
+    },
+    ...extra,
+  });
+
+  // ADMIN and assigned WAREHOUSE_MANAGER can dispatch when both SO and shipment are PACKED
+  assert.equal(canDispatch(user("ADMIN"), so(), so().shipment), true);
+  assert.equal(
+    canDispatch(user("WAREHOUSE_MANAGER"), so(), so().shipment),
+    true,
+  );
+
+  // Unassigned WAREHOUSE_MANAGER cannot dispatch
+  assert.equal(
+    canDispatch(
+      user("WAREHOUSE_MANAGER"),
+      so({ warehouseId: "other" }),
+      so().shipment,
+    ),
+    false,
+  );
+
+  // Unauthorized roles cannot dispatch
+  for (const role of [
+    "WAREHOUSE_STAFF",
+    "SALES_OFFICER",
+    "DRIVER",
+    "PURCHASE_MANAGER",
+    "SUPPLIER",
+    "CUSTOMER",
+  ]) {
+    assert.equal(canDispatch(user(role), so(), so().shipment), false);
+  }
+
+  // Hidden after DISPATCHED or if shipment is not PACKED
+  assert.equal(
+    canDispatch(user("ADMIN"), so({ status: "DISPATCHED" }), so().shipment),
+    false,
+  );
+  assert.equal(
+    canDispatch(user("ADMIN"), so(), {
+      ...so().shipment,
+      status: "DISPATCHED",
+    }),
+    false,
+  );
+  assert.equal(canDispatch(user("ADMIN"), so({ status: "PICKING" })), false);
+
+  // actions("sales-orders") uses /users/drivers (not /users) and sends salesOrder.version
+  for (const role of ["ADMIN", "WAREHOUSE_MANAGER"]) {
+    const dispatchAction = action("sales-orders", role, so(), "dispatch");
+    assert.equal(dispatchAction?.name, "Assign Driver & Dispatch");
+    assert.equal(dispatchAction?.path, "/sales-orders/so-id-1/dispatch");
+    const [driverField] = dispatchAction.fields(so());
+    assert.equal(driverField.path, "/users/drivers");
+    assert.equal(driverField.params.warehouseId, "local");
+    assert.deepEqual(payload(dispatchAction, { driverId: "drv-1" }, []), {
+      driverId: "drv-1",
+      version: 4,
+    });
+  }
+  assert.equal(
+    action(
+      "sales-orders",
+      "WAREHOUSE_MANAGER",
+      so({ warehouseId: "other" }),
+      "dispatch",
+    ),
+    undefined,
+  );
 });

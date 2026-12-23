@@ -5,6 +5,7 @@ import { ApiError, api, type Params } from "@/lib/apiClient";
 import {
   at,
   customer,
+  emailFeedback,
   label,
   money,
   num,
@@ -291,13 +292,14 @@ export function FormDialog({
         method: a.method,
         body: a.method === "DELETE" ? undefined : body,
       });
-      return res.message;
+      return res;
     },
-    onSuccess: async (message) => {
+    onSuccess: async (res) => {
+      const feedback = emailFeedback(a.path, a.method, res.data, res.message);
       await client.invalidateQueries({ queryKey: ["data"] });
       if (a.path.startsWith("/users/") || a.path === "/company")
         await client.invalidateQueries({ queryKey: ["session"] });
-      notify(message || "Changes saved");
+      notify(feedback.message, feedback.tone);
       close(true);
     },
     onError: (e) => {
@@ -306,6 +308,9 @@ export function FormDialog({
         setError(
           new Error(`${e.message} Refresh the record before trying again.`),
         );
+        setReview(false);
+      } else if (e instanceof ApiError && e.status === 403) {
+        setError(e);
         setReview(false);
       } else setError(e);
     },
@@ -384,6 +389,18 @@ export function FormDialog({
                       if (sales) next.unitPrice = selected?.salePrice;
                     }
                     if (k === "locationId") next.location = selected;
+                    if (
+                      a.lines === "grn" &&
+                      (k === "damagedQuantity" ||
+                        k === "shortQuantity" ||
+                        k === "expiryDate") &&
+                      (num(next, "damagedQuantity") > 0 ||
+                        num(next, "shortQuantity") > 0 ||
+                        (next.expiryDate && str(next, "expiryDate") < today()))
+                    ) {
+                      next.locationId = "";
+                      next.location = undefined;
+                    }
                     setLines(lines.map((l) => (l === line ? next : l)));
                   };
                   return (
@@ -399,9 +416,10 @@ export function FormDialog({
                             {a.lines === "grn"
                               ? `Remaining ${line.remaining}`
                               : a.lines === "putaway"
-                                ? `Accepted ${line.acceptedQuantity}`
+                                ? `Accepted ${line.acceptedQuantity} · Pending ${line.pendingQuantity ?? line.acceptedQuantity}`
                                 : `Dispatched ${line.quantity}`}{" "}
-                            {str(line, "batch.batchNumber")}
+                            {str(line, "batch.batchNumber") ||
+                              str(line, "batchNumber")}
                           </small>
                         )}
                         {a.lines === "putaway" && (

@@ -8,6 +8,7 @@ import {
   customer,
   driver,
   handling,
+  isPoCreator,
   locationTypes,
   manager,
   methods,
@@ -21,6 +22,7 @@ import {
   str,
   supervisors,
   supplier,
+  today,
   type User,
 } from "./domain";
 
@@ -390,7 +392,18 @@ export function editor(
             { ...future("expectedDate"), nullable: true },
             notes,
           ],
-          { lines: "purchase", fixed: version, source: rows(r.items) },
+          {
+            lines: "purchase",
+            fixed: version,
+            source: rows(r.items),
+            initial: {
+              ...initial,
+              expectedDate:
+                typeof r.expectedDate === "string"
+                  ? r.expectedDate.slice(0, 10)
+                  : r.expectedDate,
+            },
+          },
         );
       break;
     case "sales-orders":
@@ -569,10 +582,19 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
     );
   if (section === "purchase-orders") {
     if (buying.includes(role)) {
-      if (s === "DRAFT" && r.createdById !== user.id)
+      if (s === "DRAFT" && !isPoCreator(user, r))
         step("Approve order", "approve");
       if (s === "APPROVED") {
-        step("Send to supplier", "send", [], { fixed: {} }, "POST");
+        step(
+          "Send to supplier",
+          "send",
+          [],
+          {
+            fixed: {},
+            note: "Marks the order as sent and emails a PDF purchase order to the supplier.",
+          },
+          "POST",
+        );
         step("Reject approval", "reject", [reason], { danger: true });
       }
       if (["DRAFT", "APPROVED", "SENT"].includes(s) && !rows(r.grns).length)
@@ -602,16 +624,21 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
         out.push(
           action("Receive goods", "/grns", "POST", [photos], {
             fixed: { purchaseOrderId: r.id },
+            warehouse: str(r, "warehouseId"),
             source: items.filter(
               (i) => num(i, "quantity") > num(i, "acceptedQuantity"),
             ),
             lines: "grn",
-            note: "Record only the lines received. Expired units are recorded as damaged.",
+            note: "Record only the lines received. Expired units are recorded as damaged. Clean lines may optionally be put away directly into a bin.",
           }),
         );
     }
   }
-  if (section === "grns" && handling.includes(role)) {
+  if (
+    section === "grns" &&
+    handling.includes(role) &&
+    assigned(user, r.warehouseId)
+  ) {
     if (role === manager && r.requiresReview && s !== "REVIEWED")
       step(
         "Review receipt",
@@ -622,9 +649,14 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
     const pending = items.filter(
       (i) => !i.putawayAt && !i.locationId && num(i, "acceptedQuantity") > 0,
     );
-    if (s === "REVIEWED" && pending.length)
+    const putawayEligible =
+      (r.putawayStatus === "PENDING" ||
+        (r.putawayStatus === undefined && pending.length > 0)) &&
+      (!r.requiresReview || s === "REVIEWED") &&
+      pending.length > 0;
+    if (putawayEligible)
       step(
-        "Put away stock",
+        "Putaway to Bin",
         "putaway",
         [],
         {
@@ -632,7 +664,7 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
           warehouse: str(r, "warehouseId"),
           source: pending,
           fixed: {},
-          note: "Allocate the full accepted quantity for each selected line. Split a line across bins as needed.",
+          note: "Allocate the full accepted quantity for each selected line into an active warehouse bin. Split a line across bins as needed.",
         },
         "POST",
       );
@@ -684,24 +716,19 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
         );
       else if (s === "PICKING") step("Pack order", "pack");
     }
-    if (s === "PACKED" && supervisors.includes(role))
+    if (
+      s === "PACKED" &&
+      supervisors.includes(role) &&
+      assigned(user, r.warehouseId) &&
+      (!at(r, "shipment.status") || at(r, "shipment.status") === "PACKED")
+    )
       step(
-        "Dispatch order",
+        "Assign Driver & Dispatch",
         "dispatch",
         [
-          role === admin
-            ? lookup("driverId", "/users", {
-                role: driver,
-                status: "ACTIVE",
-                warehouseId: str(r, "warehouseId"),
-              })
-            : {
-                key: "driverId",
-                kind: "uuid",
-                label: "Assigned driver ID",
-                hint: "Enter the active driver ID provided by an administrator.",
-                required: true,
-              },
+          lookup("driverId", "/users/drivers", {
+            warehouseId: str(r, "warehouseId"),
+          }),
         ],
         { note: "Dispatch deducts stock and issues the invoice." },
         "POST",
@@ -825,7 +852,11 @@ export function lineFields(a: Action, line: Row, form: Row): Field[] {
       ];
     case "putaway":
       return [destination, { ...quantity, max: num(line, "acceptedQuantity") }];
-    case "grn":
+    case "grn": {
+      const clean =
+        num(line, "damagedQuantity") === 0 &&
+        num(line, "shortQuantity") === 0 &&
+        !(line.expiryDate && str(line, "expiryDate") < today());
       return [
         qty("acceptedQuantity"),
         qty("damagedQuantity"),
@@ -837,7 +868,18 @@ export function lineFields(a: Action, line: Row, form: Row): Field[] {
               { key: "expiryDate", kind: "date" as const, required: true },
             ]
           : []),
+        ...(clean && a.warehouse
+          ? [
+              {
+                ...destination,
+                label: "Destination bin (optional)",
+                required: false,
+                hint: "Leave blank to put away later, or select an active bin for immediate putaway.",
+              },
+            ]
+          : []),
       ];
+    }
     case "receive":
       return [
         qty("receivedQuantity"),

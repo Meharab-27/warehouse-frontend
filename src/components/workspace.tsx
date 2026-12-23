@@ -41,6 +41,7 @@ import {
   allowed,
   handling,
   internal,
+  type NoticeTone,
   pages,
   reports,
   roles,
@@ -105,8 +106,10 @@ export default function Workspace() {
     .split("/")
     .filter(Boolean);
   const auth = authRoutes.includes(key);
-  const [message, notify] = useState(""),
+  const [toast, setToast] = useState<{ text: string; tone: NoticeTone }>(),
     [warehouse, setWarehouse] = useState("");
+  const notify = (text: string, tone: NoticeTone = "success") =>
+    setToast({ text, tone });
   const session = useQuery({
     queryKey: ["session"],
     queryFn: me,
@@ -148,10 +151,13 @@ export default function Workspace() {
     };
   }, [client, auth]);
   useEffect(() => {
-    if (!message) return;
-    const t = setTimeout(() => notify(""), 4000);
+    if (!toast) return;
+    const t = setTimeout(
+      () => setToast(undefined),
+      toast.tone === "success" ? 4000 : 8000,
+    );
     return () => clearTimeout(t);
-  }, [message]);
+  }, [toast]);
   useEffect(() => {
     if (path === "/" && user) router.replace("/dashboard");
   }, [user, path, router]);
@@ -205,7 +211,7 @@ export default function Workspace() {
         id={id}
         key={`${user.id}/${user.role}`}
       />
-      {message && <Toast message={message} />}
+      {toast && <Toast message={toast.text} tone={toast.tone} />}
     </Context.Provider>
   );
 }

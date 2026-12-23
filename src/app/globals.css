@@ -1172,6 +1172,7 @@ dialog.drawer {
   border-radius: 6px;
 }
 .problem,
+.notice,
 .toast {
   border-radius: 8px;
   padding: 13px;
@@ -1182,6 +1183,16 @@ dialog.drawer {
   background: #ffedf0;
   color: #a02d40;
   flex-wrap: wrap;
+}
+.notice {
+  background: #fff2dd;
+  color: #965713;
+  border: 1px solid #f2d49b;
+}
+.notice ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: disc;
 }
 .problem span {
   flex: 1;
@@ -1200,6 +1211,12 @@ dialog.drawer {
   max-width: 90vw;
   z-index: 10;
   box-shadow: 0 4px 24px #0f223529;
+}
+.toast.warning {
+  background: #965713;
+}
+.toast.error {
+  background: #a02d40;
 }
 .mobileOnly {
   display: none;

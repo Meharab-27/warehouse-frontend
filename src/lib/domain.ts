@@ -230,7 +230,7 @@ export const pages: Record<string, Section> = {
     "Procurement",
     "Goods receipts",
     [...buying, ...handling],
-    "grnNumber purchaseOrder.poNumber warehouse.name createdAt requiresReview status",
+    "grnNumber purchaseOrder.poNumber warehouse.name createdAt requiresReview status putawayStatus pendingPutawayQuantity",
     "createdAt grnNumber status",
     "warehouseId purchaseOrderId from to",
     "",
@@ -424,6 +424,79 @@ export const reports: Record<string, Section> = {
 };
 export function allowed(key: string, role: Role) {
   return Object.hasOwn(pages, key) && pages[key].roles.includes(role);
+}
+export type NoticeTone = "success" | "warning" | "error";
+export type DriverOption = {
+  id: string;
+  name: string;
+  vehicleNumber?: string | null;
+  licenceNumber?: string | null;
+};
+export function canDispatch(user: User, salesOrder: Row, shipment?: Row) {
+  if (!supervisors.includes(user.role)) return false;
+  if (salesOrder.status !== "PACKED") return false;
+  const orderId = str(salesOrder, "id");
+  const warehouseId = str(salesOrder, "warehouseId");
+  if (!orderId || !warehouseId) return false;
+  if (!assigned(user, warehouseId)) return false;
+  const targetShipment =
+    shipment ?? (salesOrder.shipment ? row(salesOrder.shipment) : undefined);
+  if (targetShipment?.status && targetShipment.status !== "PACKED")
+    return false;
+  return true;
+}
+export function isPoCreator(user: User, r: Row) {
+  const creatorId = r.createdById ?? at(r, "createdBy.id");
+  return creatorId !== undefined && creatorId !== null && creatorId === user.id;
+}
+export function emailFeedback(
+  path: string,
+  method: string,
+  data: unknown,
+  fallbackMessage?: string,
+): { message: string; tone: NoticeTone } {
+  const d = row(data);
+  const isSendPo =
+    method === "POST" && /^\/purchase-orders\/[^/]+\/send$/.test(path);
+  const isInvite =
+    method === "POST" &&
+    (["/users", "/suppliers", "/customers"].includes(path) ||
+      /^\/(?:users|suppliers|customers)\/[^/]+\/resend-invite$/.test(path));
+  if (d.emailSent === false) {
+    const errText = str(d, "emailError").trim();
+    const errCode = str(d, "emailErrorCode").trim();
+    const suffix =
+      errText && errCode
+        ? ` ${errText} (${errCode})`
+        : errText || errCode
+          ? ` ${errText || errCode}`
+          : "";
+    if (isSendPo)
+      return {
+        message: `Purchase order marked as sent, but the supplier email could not be delivered.${suffix}`,
+        tone: "warning",
+      };
+    if (isInvite)
+      return {
+        message: `Record saved, but the invitation email could not be delivered.${suffix}`,
+        tone: "warning",
+      };
+    return {
+      message: `${fallbackMessage || "Changes saved"}, but the email could not be delivered.${suffix}`,
+      tone: "warning",
+    };
+  }
+  if (isSendPo && d.emailSent === true)
+    return {
+      message: fallbackMessage || "Purchase order sent to supplier by email.",
+      tone: "success",
+    };
+  if (isInvite && d.emailSent === true)
+    return {
+      message: fallbackMessage || "Invitation sent by email.",
+      tone: "success",
+    };
+  return { message: fallbackMessage || "Changes saved", tone: "success" };
 }
 export function destination(r: Row, role: Role) {
   for (const [field, key] of Object.entries({

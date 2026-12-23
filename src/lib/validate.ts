@@ -85,8 +85,17 @@ function fieldsPayload(fields: Field[], values: Row) {
       (!z.url().safeParse(raw).success || !/^https?:\/\//i.test(raw))
     )
       fail("Enter an HTTP or HTTPS address.");
-    if (f.kind === "date" && f.future && raw < today())
-      fail("Choose today or a future date.");
+    if (f.kind === "date") {
+      const normalized = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(raw)
+        ? raw.slice(0, 10)
+        : raw;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized))
+        fail(`Enter a valid date for ${label} (YYYY-MM-DD).`);
+      if (f.future && normalized < today())
+        fail("Choose today or a future date.");
+      result[f.key] = normalized;
+      continue;
+    }
     if (
       f.kind === "datetime-local" &&
       f.future &&

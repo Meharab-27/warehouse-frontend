@@ -27,6 +27,7 @@ import {
   balance,
   label,
   money,
+  type NoticeTone,
   type Row,
   row,
   str,
@@ -36,7 +37,7 @@ import {
 
 export type WorkspaceContext = {
   user: User;
-  notify: (s: string) => void;
+  notify: (s: string, tone?: NoticeTone) => void;
   warehouse: string;
   setWarehouse: (id: string) => void;
 };
@@ -177,7 +178,7 @@ export function Dialog({
 export function Badge({ value }: { value: unknown }) {
   const status = String(value);
   const tone =
-    /^(ACTIVE|PAID|DELIVERED|RECEIVED|REVIEWED|SUCCEEDED|APPROVED|READ|YES|CLOSED)$/.test(
+    /^(ACTIVE|PAID|DELIVERED|RECEIVED|REVIEWED|SUCCEEDED|APPROVED|READ|YES|CLOSED|COMPLETED)$/.test(
       status,
     )
       ? "green"
@@ -189,7 +190,7 @@ export function Badge({ value }: { value: unknown }) {
               status,
             )
           ? "orange"
-          : status === "DRAFT"
+          : /^(DRAFT|NOT_REQUIRED)$/.test(status)
             ? "gray"
             : "blue";
   return <span className={`badge ${tone}`}>{title(status)}</span>;
@@ -264,6 +265,9 @@ const labels: Record<string, string> = {
   trackBatches: "Batch tracking",
   isExpired: "Expired",
   requiresReview: "Problem",
+  putawayStatus: "Putaway",
+  putawayCompleted: "Putaway completed",
+  pendingPutawayQuantity: "Pending putaway",
   isRead: "Read",
   createdAt: "Created",
   supplierRating: "Rating",
@@ -298,7 +302,8 @@ export function renderValue(r: Row, key: string): ReactNode {
     ) : (
       "No"
     );
-  if (key === "status" || key === "role") return <Badge value={v} />;
+  if (key === "status" || key === "role" || key === "putawayStatus")
+    return <Badge value={v} />;
   if (key === "type" || key === "method" || key === "proofType")
     return title(String(v));
   if (
@@ -531,10 +536,20 @@ export function DownloadButton({
     </>
   );
 }
-export function Toast({ message }: { message: string }) {
+export function Toast({
+  message,
+  tone = "success",
+}: {
+  message: string;
+  tone?: NoticeTone;
+}) {
   return (
-    <div className="toast" aria-live="polite">
-      <CheckCircle2 />
+    <div
+      className={tone === "success" ? "toast" : `toast ${tone}`}
+      role={tone === "success" ? "status" : "alert"}
+      aria-live={tone === "success" ? "polite" : "assertive"}
+    >
+      {tone === "success" ? <CheckCircle2 /> : <TriangleAlert />}
       {message}
     </div>
   );

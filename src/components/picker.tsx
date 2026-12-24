@@ -1,6 +1,8 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, X } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 export type Choice = { value: string; label: string };
 /** Searchable select for lists too long to scan. */
@@ -26,12 +28,6 @@ export function Picker({
   placeholder: string;
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  // A modal dialog hides everything outside it, so the list lives inside.
-  const [layer, setLayer] = useState<HTMLElement | null>(null);
-  const attach = useCallback((node: HTMLDivElement | null) => {
-    setAnchor(node);
-    setLayer(node?.closest("dialog") ?? null);
-  }, []);
   return (
     <Combobox.Root
       items={choices}
@@ -40,8 +36,9 @@ export function Picker({
       isItemEqualToValue={(a: Choice, b: Choice) => a.value === b.value}
       disabled={disabled}
     >
-      <div className="picker" ref={attach}>
+      <div className="picker" ref={setAnchor}>
         <Combobox.Input
+          render={<Input />}
           id={id}
           data-field={field}
           placeholder={placeholder}
@@ -49,22 +46,23 @@ export function Picker({
           aria-describedby={describedBy}
         />
         {value && !disabled ? (
-          <Combobox.Clear className="icon" aria-label="Clear selection">
+          <Combobox.Clear
+            render={<Button variant="ghost" size="icon-sm" />}
+            aria-label="Clear selection"
+          >
             <X />
           </Combobox.Clear>
         ) : (
-          <Combobox.Trigger className="icon" aria-label="Show options">
+          <Combobox.Trigger
+            render={<Button variant="ghost" size="icon-sm" />}
+            aria-label="Show options"
+          >
             <ChevronDown />
           </Combobox.Trigger>
         )}
       </div>
-      <Combobox.Portal container={layer ?? undefined}>
-        <Combobox.Positioner
-          anchor={anchor}
-          positionMethod="fixed"
-          sideOffset={4}
-          className="pickerLayer"
-        >
+      <Combobox.Portal>
+        <Combobox.Positioner anchor={anchor} sideOffset={4} className="z-50">
           <Combobox.Popup className="pickerList">
             <Combobox.Empty>
               <p>No matches. Try a shorter search.</p>

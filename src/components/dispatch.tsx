@@ -21,6 +21,8 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Button } from "./ui/button";
+import { Input as TextInput } from "./ui/input";
 
 export function AssignDriverDispatchDialog({
   salesOrder: initialOrder,
@@ -153,7 +155,7 @@ export function AssignDriverDispatchDialog({
 
   return (
     <Dialog
-      name="Assign Driver & Dispatch"
+      name="Assign driver and dispatch"
       close={() => close()}
       busy={dispatch.isPending}
     >
@@ -184,13 +186,13 @@ export function AssignDriverDispatchDialog({
 
           <fieldset disabled={dispatch.isPending || !eligible}>
             <div className="stack">
-              <div>
+              <div className="field">
                 <label htmlFor={selectId}>
                   Active driver <span className="star">*</span>
                 </label>
                 {noDirectory ? (
                   <>
-                    <input
+                    <TextInput
                       id={selectId}
                       value={manualId}
                       placeholder="Driver ID"
@@ -236,7 +238,7 @@ export function AssignDriverDispatchDialog({
               {selectedDriver && !noDirectory && (
                 <div className="line">
                   <div className="lineHeading">
-                    <strong className="inline">
+                    <strong className="inlineRow">
                       <Truck />
                       {selectedDriver.name}
                     </strong>
@@ -253,7 +255,7 @@ export function AssignDriverDispatchDialog({
             </div>
           </fieldset>
 
-          <output className="notice">
+          <output className="notice info">
             Confirming dispatch will:
             <ul>
               <li>Assign the selected driver to this shipment.</li>
@@ -268,16 +270,16 @@ export function AssignDriverDispatchDialog({
         </div>
 
         <div className="dialogActions">
-          <button
+          <Button
+            variant="outline"
             type="button"
             disabled={dispatch.isPending}
             onClick={() => close()}
           >
             Cancel
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className="primary"
             disabled={
               dispatch.isPending ||
               !eligible ||
@@ -288,8 +290,8 @@ export function AssignDriverDispatchDialog({
               (!!driversQuery.error && !noDirectory)
             }
           >
-            {dispatch.isPending ? "Dispatching…" : "Confirm Dispatch"}
-          </button>
+            {dispatch.isPending ? "Dispatching…" : "Confirm dispatch"}
+          </Button>
         </div>
       </form>
     </Dialog>

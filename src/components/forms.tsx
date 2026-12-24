@@ -27,6 +27,11 @@ import { type Action, type Field, initialLines, lineFields } from "@/lib/forms";
 import { FieldError, payload } from "@/lib/validate";
 import { Picker } from "./picker";
 import { Details, Dialog, Problem, useData, useWorkspace } from "./shared";
+import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
+import { Input as TextInput } from "./ui/input";
+import { NativeSelect } from "./ui/native-select";
+import { Textarea } from "./ui/textarea";
 
 export function useOptions(path: string, params: Params = {}, enabled = true) {
   const { user } = useWorkspace();
@@ -119,11 +124,10 @@ export function Input({
   if (f.kind === "check")
     return (
       <label className="check">
-        <input
-          type="checkbox"
+        <Checkbox
           {...base}
           checked={!!value}
-          onChange={(e) => change(e.target.checked)}
+          onCheckedChange={(on) => change(on)}
         />
         {name}
       </label>
@@ -146,16 +150,11 @@ export function Input({
         <div>
           {Array.from(choices, ([v, o]) => (
             <label key={v} className="check">
-              <input
-                type="checkbox"
+              <Checkbox
                 data-field={f.key}
                 checked={picked.includes(v)}
-                onChange={(e) =>
-                  change(
-                    e.target.checked
-                      ? [...picked, v]
-                      : picked.filter((x) => x !== v),
-                  )
+                onCheckedChange={(on) =>
+                  change(on ? [...picked, v] : picked.filter((x) => x !== v))
                 }
               />
               {o.name}
@@ -177,7 +176,11 @@ export function Input({
         : "Select…";
   return (
     <div
-      className={["lines", "area", "file"].includes(f.kind || "") ? "wide" : ""}
+      className={
+        ["lines", "area", "file"].includes(f.kind || "")
+          ? "field wide"
+          : "field"
+      }
     >
       <label htmlFor={inputId}>
         {name}
@@ -204,8 +207,9 @@ export function Input({
           placeholder={filter ? "All" : "Type to search…"}
         />
       ) : f.kind === "select" ? (
-        <select
+        <NativeSelect
           {...base}
+          className="w-full"
           value={text}
           onChange={(e) =>
             change(e.target.value, choices.get(e.target.value)?.r)
@@ -217,9 +221,9 @@ export function Input({
               {o.name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       ) : f.kind === "area" || f.kind === "lines" ? (
-        <textarea
+        <Textarea
           {...base}
           value={lines}
           maxLength={f.max}
@@ -227,14 +231,14 @@ export function Input({
           onChange={(e) => change(e.target.value)}
         />
       ) : f.kind === "file" ? (
-        <input
+        <TextInput
           {...base}
           type="file"
           accept="image/*"
           onChange={(e) => change(e.target.files?.[0])}
         />
       ) : (
-        <input
+        <TextInput
           {...base}
           type={
             number
@@ -484,6 +488,7 @@ export function FormDialog({
   const mutable =
     !!a.lines &&
     ["sales", "purchase", "supplier", "transfer", "levels"].includes(a.lines);
+  const totalUnits = lines.reduce((n, l) => n + num(l, "quantity"), 0);
   const totals = lines.reduce(
     (acc, l) => acc + num(l, "quantity") * productPrice(l),
     0,
@@ -514,7 +519,7 @@ export function FormDialog({
             />
           )}
           {a.repeat && (
-            <p className="inline">
+            <p className="inlineRow">
               <ScanBarcode />
               Scan a product barcode or enter it below. This stays open until
               you’re done.
@@ -595,7 +600,8 @@ export function FormDialog({
                           </small>
                         )}
                         {a.lines === "putaway" && (
-                          <button
+                          <Button
+                            variant="outline"
                             type="button"
                             onClick={() =>
                               setLines([
@@ -610,7 +616,7 @@ export function FormDialog({
                             }
                           >
                             Split
-                          </button>
+                          </Button>
                         )}
                         {((mutable &&
                           !(
@@ -620,16 +626,17 @@ export function FormDialog({
                           )) ||
                           a.lines === "putaway" ||
                           a.lines === "grn") && (
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="icon"
                             type="button"
-                            className="icon"
                             aria-label="Remove line"
                             onClick={() =>
                               setLines(lines.filter((l) => l !== line))
                             }
                           >
                             <Trash2 />
-                          </button>
+                          </Button>
                         )}
                       </div>
                       <div className="fieldGrid">
@@ -685,7 +692,8 @@ export function FormDialog({
                   );
                 })}
                 {mutable && (
-                  <button
+                  <Button
+                    variant="outline"
                     type="button"
                     onClick={() =>
                       setLines([
@@ -701,12 +709,12 @@ export function FormDialog({
                   >
                     <Plus />
                     Add line
-                  </button>
+                  </Button>
                 )}
                 {(purchase || sales) && (
                   <strong className="total">
-                    {lines.reduce((s, l) => s + num(l, "quantity"), 0)} units ·
-                    Total {money(totals)}
+                    {totalUnits} {totalUnits === 1 ? "unit" : "units"} · Total{" "}
+                    {money(totals)}
                   </strong>
                 )}
               </div>
@@ -728,26 +736,35 @@ export function FormDialog({
           {leaving ? (
             <Fragment key="leave">
               <strong role="alert">Discard your changes?</strong>
-              <button type="button" onClick={() => setLeaving(false)}>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => setLeaving(false)}
+              >
                 Keep editing
-              </button>
-              <button type="button" className="danger" onClick={() => close()}>
+              </Button>
+              <Button
+                variant="destructive"
+                type="button"
+                onClick={() => close()}
+              >
                 Discard
-              </button>
+              </Button>
             </Fragment>
           ) : (
             <Fragment key="save">
-              <button
+              <Button
+                variant="outline"
                 type="button"
                 disabled={save.isPending}
                 onClick={() => (review ? setReview(false) : leave())}
               >
                 {review ? "Back to edit" : a.repeat ? "Done" : "Close"}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={save.isPending}
-                className={a.danger ? "danger" : "primary"}
+                variant={a.danger ? "destructive" : "default"}
               >
                 {save.isPending
                   ? a.checkout
@@ -760,7 +777,7 @@ export function FormDialog({
                       : a.name.startsWith("Edit ")
                         ? "Save changes"
                         : a.name}
-              </button>
+              </Button>
             </Fragment>
           )}
         </div>

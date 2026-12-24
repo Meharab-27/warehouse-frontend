@@ -53,7 +53,7 @@ export function RichText({ text }: { text: string }) {
         .map(cells);
       if (!head) continue;
       out.push(
-        <div className="tableScroll" key={key}>
+        <div className="overflow-x-auto" key={key}>
           <table className="plainTable">
             <thead>
               <tr>

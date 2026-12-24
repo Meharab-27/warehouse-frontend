@@ -48,6 +48,10 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Button, buttonVariants } from "./ui/button";
+import { NativeSelect } from "./ui/native-select";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Textarea } from "./ui/textarea";
 
 const toolNames: Record<string, string> = {
   get_restock_candidates: "Checked which products are running low",
@@ -61,6 +65,11 @@ const toolLabel = (tool: string) => toolNames[tool] || title(tool);
 
 export function Restock({ id }: { id: string }) {
   return id ? <RestockRun id={id} /> : <RestockHome />;
+}
+/** The run page shows the whole Markdown summary. Lists need one line of it. */
+function firstSentence(text: string) {
+  const line = text.split("\n").find((l) => /^[^|#\s-]/.test(l)) ?? "";
+  return line.replace(/[*`]/g, "").match(/^.+?[.!?](?=\s|$)/)?.[0] ?? line;
 }
 function RestockHome() {
   const { warehouse, notify } = useWorkspace();
@@ -111,15 +120,10 @@ function RestockHome() {
         name="Restock agent"
         subtitle="Works out what to reorder and from whom, then drafts purchase orders. A second person approves every order before it’s sent."
       >
-        <button
-          type="button"
-          className="primary"
-          disabled={working}
-          onClick={() => run.mutate()}
-        >
+        <Button type="button" disabled={working} onClick={() => run.mutate()}>
           <Play />
           {working ? "Agent is running…" : "Run agent"}
-        </button>
+        </Button>
       </Header>
       {working && (
         <output className="notice info">
@@ -170,7 +174,10 @@ function RestockHome() {
         ) : (
           <>
             <Table
-              records={runs.data.data}
+              records={runs.data.data.map((r) => ({
+                ...r,
+                summary: firstSentence(str(r, "summary")),
+              }))}
               columns="startedAt trigger status summary"
               href={(r) => `/restock/${r.id}`}
               empty="No runs yet"
@@ -245,10 +252,10 @@ function Proposals({ data }: { data: Row }) {
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={() => draft(p)}>
+            <Button variant="outline" type="button" onClick={() => draft(p)}>
               <Plus />
               Create draft order
-            </button>
+            </Button>
           </article>
         ))}
       </div>
@@ -376,31 +383,32 @@ function AnomalyList() {
         name="Stock anomalies"
         subtitle="Unexplained changes compared with each warehouse’s own history. A flag is a reason to look, not proof of a problem."
       >
-        <button type="button" className="primary" onClick={() => setScan(true)}>
+        <Button type="button" onClick={() => setScan(true)}>
           <ScanSearch />
           Run scan
-        </button>
+        </Button>
       </Header>
       <div className="filterBar">
-        <fieldset className="switcher">
-          <legend className="sr-only">Status</legend>
-          {[
-            ["OPEN", "To review"],
-            ["CONFIRMED", "Confirmed"],
-            ["FALSE_ALARM", "False alarms"],
-            ["", "All"],
-          ].map(([value, name]) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={filter.status === value}
-              onClick={() => change({ status: value })}
-            >
-              {name}
-            </button>
-          ))}
-        </fieldset>
-        <select
+        <Tabs
+          value={filter.status || "ALL"}
+          onValueChange={(v) =>
+            change({ status: v === "ALL" ? "" : String(v) })
+          }
+        >
+          <TabsList aria-label="Status" className="max-md:w-full">
+            {[
+              ["OPEN", "To review"],
+              ["CONFIRMED", "Confirmed"],
+              ["FALSE_ALARM", "False alarms"],
+              ["ALL", "All"],
+            ].map(([value, name]) => (
+              <TabsTrigger key={value} value={value} className="max-md:px-1">
+                {name}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <NativeSelect
           aria-label="Severity"
           value={filter.severity}
           onChange={(e) => change({ severity: e.target.value })}
@@ -411,8 +419,8 @@ function AnomalyList() {
               {title(s)}
             </option>
           ))}
-        </select>
-        <select
+        </NativeSelect>
+        <NativeSelect
           aria-label="Type"
           value={filter.type}
           onChange={(e) => change({ type: e.target.value })}
@@ -423,7 +431,7 @@ function AnomalyList() {
               {name}
             </option>
           ))}
-        </select>
+        </NativeSelect>
       </div>
       <section className="panel" aria-busy={query.isFetching}>
         {query.error ? (
@@ -496,19 +504,19 @@ function AnomalyPage({ id }: { id: string }) {
           <Header name={str(r, "title")}>
             {r.status === "OPEN" && (
               <>
-                <button
+                <Button
+                  variant="outline"
                   type="button"
                   onClick={() => setAction(reviewAnomaly(id, "FALSE_ALARM"))}
                 >
                   False alarm
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
-                  className="primary"
                   onClick={() => setAction(reviewAnomaly(id, "CONFIRMED"))}
                 >
                   Confirm anomaly
-                </button>
+                </Button>
               </>
             )}
           </Header>
@@ -655,7 +663,7 @@ export function Copilot({ id }: { id: string }) {
       <aside className={history ? "open" : ""} aria-label="Conversations">
         <Link
           href="/copilot"
-          className="button"
+          className={buttonVariants({ variant: "outline" })}
           onClick={() => {
             ask.reset();
             setHistory(false);
@@ -690,15 +698,16 @@ export function Copilot({ id }: { id: string }) {
       <section className="panel chat">
         <div className="panelHead">
           <h1>Ops Copilot</h1>
-          <button
-            type="button"
+          <Button
+            variant="outline"
             className="historyToggle"
+            type="button"
             aria-expanded={history}
             onClick={() => setHistory(!history)}
           >
             <History />
             History
-          </button>
+          </Button>
         </div>
         <div className="messages" aria-live="polite">
           {thread.error && (
@@ -716,9 +725,15 @@ export function Copilot({ id }: { id: string }) {
               {!offline && (
                 <div>
                   {starters(user.role).map((q) => (
-                    <button key={q} type="button" onClick={() => send(q)}>
+                    <Button
+                      variant="outline"
+                      className="h-auto min-h-11 py-2 text-left whitespace-normal"
+                      key={q}
+                      type="button"
+                      onClick={() => send(q)}
+                    >
                       {q}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -755,7 +770,8 @@ export function Copilot({ id }: { id: string }) {
             </output>
           )}
           <div className="composer">
-            <textarea
+            <Textarea
+              className="max-h-40 min-h-10 border-0 py-2 shadow-none focus-visible:ring-0"
               ref={input}
               aria-label="Your question"
               placeholder="Ask a question…"
@@ -766,14 +782,14 @@ export function Copilot({ id }: { id: string }) {
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={onKey}
             />
-            <button
+            <Button
+              size="icon"
               type="submit"
-              className="primary"
               aria-label="Send"
               disabled={!!offline || ask.isPending || !draft.trim()}
             >
               <SendHorizontal />
-            </button>
+            </Button>
           </div>
         </form>
       </section>

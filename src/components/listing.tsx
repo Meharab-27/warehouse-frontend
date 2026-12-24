@@ -58,6 +58,8 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Button } from "./ui/button";
+import { Input as TextInput } from "./ui/input";
 
 function filters(
   config: Section,
@@ -152,7 +154,7 @@ function Barcode() {
     >
       <label className="inputIcon">
         <ScanBarcode />
-        <input
+        <TextInput
           required
           placeholder="Scan or type barcode"
           aria-label="Barcode"
@@ -161,9 +163,13 @@ function Barcode() {
           onChange={(e) => setCode(e.target.value)}
         />
       </label>
-      <button type="submit" disabled={find.isPending || !code.trim()}>
+      <Button
+        variant="outline"
+        type="submit"
+        disabled={find.isPending || !code.trim()}
+      >
         Look up
-      </button>
+      </Button>
       {find.error && <Problem error={find.error} />}
     </form>
   );
@@ -304,30 +310,26 @@ export function Listing({
             </DownloadButton>
           ))}
         {section === "products" && stock.includes(user.role) && (
-          <button type="button" onClick={() => setScan(!scan)}>
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => setScan(!scan)}
+          >
             <ScanBarcode />
             Barcode
-          </button>
+          </Button>
         )}
         {section === "grns" && handling.includes(user.role) && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setReceive(true)}
-          >
+          <Button type="button" onClick={() => setReceive(true)}>
             <Plus />
             Receive goods
-          </button>
+          </Button>
         )}
         {create && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setAction(create)}
-          >
+          <Button type="button" onClick={() => setAction(create)}>
             <Plus />
             {create.name}
-          </button>
+          </Button>
         )}
       </Header>
       {scan && <Barcode />}
@@ -361,13 +363,14 @@ export function Listing({
           <h2>Select a warehouse to view locations</h2>
           <div className="actions">
             {places.map((r) => (
-              <button
+              <Button
+                variant="outline"
                 type="button"
                 key={str(r, "id")}
                 onClick={() => setWarehouse(str(r, "id"))}
               >
                 {str(r, "name")}
-              </button>
+              </Button>
             ))}
           </div>
         </section>
@@ -377,7 +380,7 @@ export function Listing({
             {section !== "notifications" && (
               <label className="inputIcon">
                 <Search />
-                <input
+                <TextInput
                   type="search"
                   aria-label="Search"
                   placeholder={`Search ${config.name.toLowerCase()}`}
@@ -388,7 +391,8 @@ export function Listing({
                 />
               </label>
             )}
-            <button
+            <Button
+              variant="outline"
               type="button"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
@@ -396,28 +400,30 @@ export function Listing({
               <SlidersHorizontal />
               Filters
               {filtering ? ` · ${filtering}` : ""}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
               type="submit"
               hidden={section === "notifications" && !expanded}
               disabled={invalidRange}
             >
               {expanded ? "Apply" : "Search"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
-              className="icon"
               title="Refresh"
               aria-label="Refresh"
               disabled={result.isFetching}
               onClick={() => result.refetch()}
             >
               <RefreshCw />
-            </button>
+            </Button>
             {(narrowed || Object.values(draft).some(Boolean)) && (
-              <button
+              <Button
+                variant="link"
                 type="button"
-                className="plain"
                 onClick={() => {
                   setDraft({});
                   setFilter({});
@@ -425,7 +431,7 @@ export function Listing({
                 }}
               >
                 Reset
-              </button>
+              </Button>
             )}
             {expanded && (
               <div className="filterGrid">

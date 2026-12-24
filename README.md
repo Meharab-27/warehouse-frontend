@@ -4,7 +4,11 @@ The web app for StockFlow, a warehouse and supply chain system. Staff, drivers, 
 
 It needs the [StockFlow API](https://github.com/Ismail-Munna/Warehouse-Supply-Chain-Management-System-), which holds all the data and rules.
 
-![Admin overview with key counts, stock movements, recent orders and notifications](docs/screenshots/dashboard.png)
+![Landing page with a 3D warehouse: a truck at the dock, a forklift and stocked shelves](docs/screenshots/landing.png)
+
+Once signed in, the overview shows the stock floor in 3D, with one bay per product filled to its current stock level.
+
+![Admin overview with the 3D stock floor, key counts, items needing attention and notifications](docs/screenshots/dashboard.png)
 
 - [Quick start](#quick-start)
 - [AI features](#ai-features)
@@ -15,7 +19,7 @@ It needs the [StockFlow API](https://github.com/Ismail-Munna/Warehouse-Supply-Ch
 
 ## Stack
 
-Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Zod, Base UI, Socket.IO and Tailwind CSS 4.
+Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Zod, shadcn/ui on Base UI, Tailwind CSS 4, three.js for the 3D scenes, Recharts and Socket.IO.
 
 ## Quick start
 
@@ -78,6 +82,10 @@ The model is set up on the API with `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL
 | Stock anomalies | Works fully, because it uses statistics rather than a model |
 | Ops Copilot | Explains that it is unavailable |
 
+## Finding things
+
+Press **Ctrl K** (or **⌘ K**), or choose the search icon on a phone, to jump to any page, record or action your role can use.
+
 ## Mobile
 
 Tables become cards, dialogs open from the bottom of the screen, and drivers can tap to call a customer or open an address in Maps. The barcode dialog stays open between scans.
@@ -104,8 +112,9 @@ Tables become cards, dialogs open from the bottom of the screen, and drivers can
 
 | Area | Paths |
 | --- | --- |
+| Public | `/` shows the landing page. Signed-in users go to their overview. |
 | Access | `/login`, `/set-password?token=…`, `/forgot-password`, `/reset-password` |
-| Workspace | `/`, `/dashboard`, `/notifications`, `/profile`, `/change-password` |
+| Workspace | `/dashboard`, `/notifications`, `/profile`, `/change-password` |
 | Administration | `/users`, `/company`, `/warehouses`, `/locations`, `/categories`, `/units` |
 | Stock | `/products`, `/inventory`, `/movements` |
 | Purchasing and receiving | `/suppliers`, `/purchase-orders`, `/grns`, `/transfers` |
@@ -121,7 +130,11 @@ Most lists accept a record ID after the path, such as `/purchase-orders/<id>`. T
 | `src/app` | Layout and entry points. The layout renders the workspace, so the live connection and chosen warehouse survive navigation. The page files are empty on purpose. |
 | `src/components/workspace.tsx` | Session, navigation and choosing the screen |
 | `src/components/ai.tsx` | Restock agent, anomalies and copilot |
-| `src/components` | Dashboards, lists, records, forms and shared parts |
+| `src/components/landing.tsx` | Landing page |
+| `src/components/ui` | shadcn/ui components in the StockFlow style |
+| `src/components` | Dashboards, lists, records, forms, search and shared parts |
+| `src/scene` | The 3D scenes. They load after the page and pause when off screen. Without WebGL, a drawing or a plain list takes their place. |
+| `public/roles` | Phone screenshots for the landing page, taken from the demo data |
 | `src/lib/domain.ts` | Pages, roles, columns and statuses |
 | `src/lib/forms.ts` | Form fields and the actions available at each status |
 | `src/lib/validate.ts` | Checks input and builds request bodies |

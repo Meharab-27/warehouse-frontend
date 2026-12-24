@@ -54,6 +54,7 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Button, buttonVariants } from "./ui/button";
 
 const info: Record<string, string> = {
   company: "name address phone email website currency timezone logoUrl",
@@ -364,7 +365,10 @@ export function RecordDetails({
     <div className={close ? "pad stack" : "stack"}>
       <Header name={label(r)}>
         {section === "profile" && (
-          <Link className="button" href="/change-password">
+          <Link
+            className={buttonVariants({ variant: "outline" })}
+            href="/change-password"
+          >
             <KeyRound />
             Change password
           </Link>
@@ -378,23 +382,21 @@ export function RecordDetails({
           </DownloadButton>
         )}
         {showDispatch && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setDispatchOpen(true)}
-          >
-            Assign Driver & Dispatch
-          </button>
+          <Button type="button" onClick={() => setDispatchOpen(true)}>
+            Assign driver and dispatch
+          </Button>
         )}
         {options.map((a, i) => (
-          <button
+          <Button
             key={a.name}
             type="button"
-            className={a.danger ? "warn" : !i && !showDispatch ? "primary" : ""}
+            variant={
+              a.danger ? "caution" : !i && !showDispatch ? "default" : "outline"
+            }
             onClick={() => setAction(a)}
           >
             {a.name}
-          </button>
+          </Button>
         ))}
       </Header>
       {section === "invoices" && returned === "success" && (
@@ -636,14 +638,10 @@ export function Account({ section }: { section: string }) {
     return (
       <Header name="Company">
         {create && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setSetup(true)}
-          >
+          <Button type="button" onClick={() => setSetup(true)}>
             <Plus />
             Set up company
-          </button>
+          </Button>
         )}
         {create && setup && (
           <FormDialog action={create} close={() => setSetup(false)} />
@@ -679,15 +677,15 @@ export function NotificationList({
   return (
     <div className="notifications">
       {records.some((r) => !r.isRead) && (
-        <button
+        <Button
+          variant="link"
           type="button"
-          className="plain"
           onClick={() => update.mutate("read-all")}
           disabled={update.isPending}
         >
           <CheckCheck />
           Mark all as read
-        </button>
+        </Button>
       )}
       {update.error && <Problem error={update.error} />}
       {!records.length && (
@@ -713,15 +711,16 @@ export function NotificationList({
               )}
             </div>
             {!r.isRead && (
-              <button
+              <Button
+                variant="ghost"
+                size="icon"
                 type="button"
-                className="icon"
                 aria-label="Mark as read"
                 disabled={update.isPending}
                 onClick={() => update.mutate(`${r.id}/read`)}
               >
                 <Check />
-              </button>
+              </Button>
             )}
           </article>
         );

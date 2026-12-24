@@ -5,7 +5,6 @@ import {
   ArrowRight,
   ArrowUp,
   Box,
-  CheckCircle2,
   ChevronRight,
   Download,
   Inbox,
@@ -19,7 +18,6 @@ import {
   type ReactNode,
   useContext,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react";
@@ -37,6 +35,21 @@ import {
   title,
   type User,
 } from "@/lib/domain";
+import { Badge as StatusBadge } from "./ui/badge";
+import { Button, buttonVariants } from "./ui/button";
+import { DialogContent, DialogTitle, Dialog as Modal } from "./ui/dialog";
+import { EmptyDescription, EmptyMedia, Empty as EmptyState } from "./ui/empty";
+import { NativeSelect } from "./ui/native-select";
+import { Sheet, SheetContent } from "./ui/sheet";
+import { Skeleton } from "./ui/skeleton";
+import {
+  Table as Grid,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 export type WorkspaceContext = {
   user: User;
@@ -79,12 +92,11 @@ export function Brand() {
 }
 export function Loading() {
   return (
-    <div className="skeleton" aria-live="polite">
+    <div className="skeleton grid gap-3 p-5" aria-live="polite">
       <span className="sr-only">Loading records…</span>
-      <i />
-      <i />
-      <i />
-      <i />
+      {["w-2/5", "w-full", "w-11/12", "w-3/4"].map((width) => (
+        <Skeleton key={width} className={`h-6 ${width}`} />
+      ))}
     </div>
   );
 }
@@ -100,10 +112,10 @@ export function Problem({
       <TriangleAlert size={17} />
       <span>{error.message}</span>
       {retry && (
-        <button type="button" onClick={retry}>
+        <Button variant="outline" type="button" onClick={retry}>
           <RefreshCw size={14} />
           Retry
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -114,10 +126,12 @@ export function Empty({
   children?: ReactNode;
 }) {
   return (
-    <div className="empty">
-      <Inbox size={32} />
-      {children}
-    </div>
+    <EmptyState className="px-6 py-12">
+      <EmptyMedia variant="icon">
+        <Inbox />
+      </EmptyMedia>
+      <EmptyDescription>{children}</EmptyDescription>
+    </EmptyState>
   );
 }
 export function Header({
@@ -139,6 +153,7 @@ export function Header({
     </div>
   );
 }
+/** A form or record over the page. Render it to open, `close` is asked first. */
 export function Dialog({
   name,
   children,
@@ -152,47 +167,63 @@ export function Dialog({
   busy?: boolean;
   drawer?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null),
-    id = useId();
-  useEffect(() => {
-    const el = ref.current;
-    el?.showModal();
-    return () => el?.close();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      aria-labelledby={id}
-      className={drawer ? "drawer" : ""}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-      onPointerDown={(e) => {
-        // Only a press on the backdrop itself targets the dialog element.
-        const box = e.currentTarget.getBoundingClientRect();
-        const outside =
-          e.clientX < box.left ||
-          e.clientX > box.right ||
-          e.clientY < box.top ||
-          e.clientY > box.bottom;
-        if (e.target === e.currentTarget && outside && !busy) close();
-      }}
-    >
+  const popup = useRef<HTMLDivElement>(null);
+  // A phone keyboard would cover the form, so only scanning starts focused.
+  const focus = () => {
+    const touch = window.matchMedia("(pointer: coarse)").matches;
+    return (
+      popup.current?.querySelector<HTMLElement>(
+        touch
+          ? '[data-field="barcode"]'
+          : "[data-field]:not(:disabled, [aria-disabled='true'])",
+      ) ?? popup.current
+    );
+  };
+  const inside = (
+    <>
       <div className="dialogTop">
-        <h2 id={id}>{name}</h2>
-        <button
+        <DialogTitle className="min-w-0">{name}</DialogTitle>
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           aria-label="Close"
-          className="icon"
           disabled={busy}
           onClick={close}
         >
           <X />
-        </button>
+        </Button>
       </div>
       {children}
-    </dialog>
+    </>
+  );
+  const change = (open: boolean) => {
+    if (!open && !busy) close();
+  };
+  if (drawer)
+    return (
+      <Sheet open onOpenChange={change}>
+        <SheetContent
+          ref={popup}
+          initialFocus={focus}
+          showCloseButton={false}
+          className="block overflow-auto overscroll-contain bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]"
+        >
+          {inside}
+        </SheetContent>
+      </Sheet>
+    );
+  return (
+    <Modal open onOpenChange={change}>
+      <DialogContent
+        ref={popup}
+        initialFocus={focus}
+        showCloseButton={false}
+        className="block max-h-[90dvh] overflow-auto overscroll-contain p-0 sm:max-w-[680px] max-md:top-auto max-md:bottom-0 max-md:max-w-full max-md:translate-y-0 max-md:rounded-b-none max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-10"
+      >
+        {inside}
+      </DialogContent>
+    </Modal>
   );
 }
 export function Badge({ value }: { value: unknown }) {
@@ -201,19 +232,24 @@ export function Badge({ value }: { value: unknown }) {
     /^(ACTIVE|PAID|DELIVERED|RECEIVED|REVIEWED|SUCCEEDED|APPROVED|READ|YES|CLOSED|COMPLETED|LOW)$/.test(
       status,
     )
-      ? "green"
+      ? "success"
       : /^(CANCELLED|BLOCKED|REJECTED|FAILED|VOID|EXPIRED|RETURNED|INACTIVE|REFUNDED|HIGH)$/.test(
             status,
           )
-        ? "red"
+        ? "destructive"
         : /PENDING|PARTIAL|UNPAID|REQUESTED|SUBMITTED|REVIEW|INVITED|EXPIRING|AWAITING|MEDIUM|^OPEN$/.test(
               status,
             )
-          ? "orange"
+          ? "warning"
           : /^(DRAFT|NOT_REQUIRED|NO_ACTION|FALLBACK|FALSE_ALARM)$/.test(status)
-            ? "gray"
-            : "blue";
-  return <span className={`badge ${tone}`}>{title(status)}</span>;
+            ? "secondary"
+            : "info";
+  return (
+    <StatusBadge variant={tone}>
+      <span className="size-1.5 rounded-full bg-current" />
+      {title(status)}
+    </StatusBadge>
+  );
 }
 export function Photo({ src, alt }: { src: string; alt: string }) {
   const [loaded, setLoaded] = useState("");
@@ -482,108 +518,116 @@ export function Table({
   const fields = columns.split(" ").filter(Boolean);
   if (!records.length) return <Empty>{empty}</Empty>;
   return (
-    <div className="tableScroll">
-      <table>
-        <thead>
-          <tr>
-            {fields.map((k) => {
-              if (!sort?.keys.includes(k)) return <th key={k}>{heading(k)}</th>;
-              const active = sort.by === k;
-              const ascending = active && sort.order === "asc";
-              return (
-                <th
-                  key={k}
-                  aria-sort={
-                    active ? (ascending ? "ascending" : "descending") : "none"
-                  }
-                >
-                  <button
-                    type="button"
-                    className="sort"
-                    onClick={() => sort.change(k, ascending ? "desc" : "asc")}
-                  >
-                    {heading(k)}
-                    {active && (ascending ? <ArrowUp /> : <ArrowDown />)}
-                  </button>
-                </th>
-              );
-            })}
-            {(open || href) && <th aria-label="Details" />}
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((r, i) => {
-            const link = href?.(r);
-            const id =
-              str(r, "id") ||
-              [label(r), r.warehouseId, r.productId, r.batchId, i].join("-");
+    <Grid className="records">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          {fields.map((k) => {
+            if (!sort?.keys.includes(k))
+              return <TableHead key={k}>{heading(k)}</TableHead>;
+            const active = sort.by === k;
+            const ascending = active && sort.order === "asc";
             return (
-              <tr key={id}>
-                {fields.map((k, index) => {
-                  const content = (
-                    <>
-                      {!index && "imageUrl" in r && (
-                        <Photo src={str(r, "imageUrl")} alt={label(r)} />
-                      )}
-                      {renderValue(r, k)}
-                    </>
-                  );
-                  return (
-                    <td
-                      key={k}
-                      data-label={heading(k)}
-                      data-empty={
-                        k !== "balance" && (at(r, k) ?? "") === ""
-                          ? ""
-                          : undefined
-                      }
-                    >
-                      {index === 0 && link ? (
-                        <Link className="cellLink" href={link}>
-                          {content}
-                        </Link>
-                      ) : index === 0 && open ? (
-                        <button
-                          type="button"
-                          className="cellLink"
-                          onClick={() => open(r)}
-                        >
-                          {content}
-                        </button>
-                      ) : (
-                        content
-                      )}
-                    </td>
-                  );
-                })}
-                {(open || href) && (
-                  <td className="rowOpen">
-                    {link ? (
-                      <Link
-                        aria-label={`View ${label(r)}`}
-                        href={link}
-                        className="icon"
-                      >
-                        <ChevronRight />
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        aria-label={`View ${label(r)}`}
-                        className="icon"
-                        onClick={() => open?.(r)}
-                      >
-                        <ChevronRight />
-                      </button>
-                    )}
-                  </td>
-                )}
-              </tr>
+              <TableHead
+                key={k}
+                aria-sort={
+                  active ? (ascending ? "ascending" : "descending") : "none"
+                }
+              >
+                <button
+                  type="button"
+                  className="sort"
+                  onClick={() => sort.change(k, ascending ? "desc" : "asc")}
+                >
+                  {heading(k)}
+                  {active && (ascending ? <ArrowUp /> : <ArrowDown />)}
+                </button>
+              </TableHead>
             );
           })}
-        </tbody>
-      </table>
-    </div>
+          {(open || href) && <TableHead aria-label="Details" />}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {records.map((r, i) => {
+          const link = href?.(r);
+          const id =
+            str(r, "id") ||
+            [label(r), r.warehouseId, r.productId, r.batchId, i].join("-");
+          return (
+            <TableRow key={id}>
+              {fields.map((k, index) => {
+                const content = (
+                  <>
+                    {!index && "imageUrl" in r && (
+                      <Photo src={str(r, "imageUrl")} alt={label(r)} />
+                    )}
+                    {renderValue(r, k)}
+                  </>
+                );
+                return (
+                  <TableCell
+                    key={k}
+                    className={
+                      /(code|sku|barcode|number)$/i.test(k)
+                        ? "md:whitespace-nowrap"
+                        : undefined
+                    }
+                    data-label={heading(k)}
+                    data-empty={
+                      k !== "balance" && (at(r, k) ?? "") === ""
+                        ? ""
+                        : undefined
+                    }
+                  >
+                    {index === 0 && link ? (
+                      <Link className="cellLink" href={link}>
+                        {content}
+                      </Link>
+                    ) : index === 0 && open ? (
+                      <button
+                        type="button"
+                        className="cellLink"
+                        onClick={() => open(r)}
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      content
+                    )}
+                  </TableCell>
+                );
+              })}
+              {(open || href) && (
+                <TableCell className="rowOpen">
+                  {link ? (
+                    <Link
+                      aria-label={`View ${label(r)}`}
+                      href={link}
+                      className={buttonVariants({
+                        variant: "ghost",
+                        size: "icon",
+                      })}
+                    >
+                      <ChevronRight />
+                    </Link>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      type="button"
+                      aria-label={`View ${label(r)}`}
+                      onClick={() => open?.(r)}
+                    >
+                      <ChevronRight />
+                    </Button>
+                  )}
+                </TableCell>
+              )}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Grid>
   );
 }
 /** Phones have no column headers, so sorting gets its own control there. */
@@ -591,7 +635,8 @@ export function SortSelect({ sort }: { sort: Sort }) {
   return (
     <label className="sortSelect">
       <span>Sort by</span>
-      <select
+      <NativeSelect
+        className="w-full"
         value={sort.by ? `${sort.by} ${sort.order || "desc"}` : ""}
         onChange={(e) => {
           const [by, order] = e.target.value.split(" ");
@@ -613,7 +658,7 @@ export function SortSelect({ sort }: { sort: Sort }) {
             </option>
           )),
         )}
-      </select>
+      </NativeSelect>
     </label>
   );
 }
@@ -637,7 +682,8 @@ export function Pagination({
             total
           : "0 records"}
       </span>
-      <select
+      <NativeSelect
+        size="sm"
         aria-label="Rows per page"
         value={limit}
         onChange={(e) => change(1, Number(e.target.value))}
@@ -647,23 +693,27 @@ export function Pagination({
             {n} per page
           </option>
         ))}
-      </select>
-      <button
+      </NativeSelect>
+      <Button
+        variant="outline"
+        size="icon"
         type="button"
         aria-label="Previous page"
         disabled={page <= 1}
         onClick={() => change(page - 1, limit)}
       >
         <ArrowLeft />
-      </button>
-      <button
+      </Button>
+      <Button
+        variant="outline"
+        size="icon"
         type="button"
         aria-label="Next page"
         disabled={page >= totalPages}
         onClick={() => change(page + 1, limit)}
       >
         <ArrowRight />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -685,33 +735,16 @@ export function DownloadButton({
   });
   return (
     <>
-      <button
+      <Button
+        variant="outline"
         type="button"
         disabled={action.isPending}
         onClick={() => action.mutate()}
       >
         <Download />
         {action.isPending ? "Downloading…" : children}
-      </button>
+      </Button>
       {action.error && <Problem error={action.error} />}
     </>
-  );
-}
-export function Toast({
-  message,
-  tone = "success",
-}: {
-  message: string;
-  tone?: NoticeTone;
-}) {
-  return (
-    <div
-      className={tone === "success" ? "toast" : `toast ${tone}`}
-      role={tone === "success" ? "status" : "alert"}
-      aria-live={tone === "success" ? "polite" : "assertive"}
-    >
-      {tone === "success" ? <CheckCircle2 /> : <TriangleAlert />}
-      {message}
-    </div>
   );
 }

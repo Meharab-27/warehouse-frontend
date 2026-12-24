@@ -12,7 +12,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { api, endSession, sessionReady } from "@/lib/apiClient";
+import { Scene } from "./scene";
 import { Brand, Problem } from "./shared";
+import { Button } from "./ui/button";
+import { Input as TextInput } from "./ui/input";
 
 const copy: Record<string, [string, string, string]> = {
   login: ["Welcome back", "Sign in to your StockFlow workspace.", "Sign in"],
@@ -51,11 +54,11 @@ function Password({
 }) {
   const [visible, setVisible] = useState(false);
   return (
-    <label>
+    <label className="field">
       {label}
       <span className="inputIcon">
         <LockKeyhole />
-        <input
+        <TextInput
           name={name}
           type={visible ? "text" : "password"}
           autoComplete={newPassword ? "new-password" : "current-password"}
@@ -66,14 +69,15 @@ function Password({
             newPassword ? "8 to 128 characters" : "Enter your password"
           }
         />
-        <button
-          className="icon"
+        <Button
+          variant="ghost"
+          size="icon"
           type="button"
           aria-label={(visible ? "Hide " : "Show ") + label}
           onClick={() => setVisible(!visible)}
         >
           {visible ? <EyeOff /> : <Eye />}
-        </button>
+        </Button>
       </span>
     </label>
   );
@@ -178,11 +182,11 @@ export default function Auth({
       ) : (
         <form key={page} className="authForm" onSubmit={send}>
           {!invite && !change && (
-            <label>
+            <label className="field">
               Work email
               <span className="inputIcon">
                 <Mail />
-                <input
+                <TextInput
                   type="email"
                   name="email"
                   defaultValue={email}
@@ -198,9 +202,9 @@ export default function Auth({
             <Password name="currentPassword" label="Current password" />
           )}
           {reset && (
-            <label>
+            <label className="field">
               Reset code
-              <input
+              <TextInput
                 required
                 name="code"
                 autoComplete="one-time-code"
@@ -227,10 +231,10 @@ export default function Auth({
             <Password name="confirm" label="Confirm password" newPassword />
           )}
           {error && <Problem error={error} />}
-          <button type="submit" className="primary" disabled={busy}>
+          <Button size="lg" type="submit" disabled={busy}>
             {busy ? "Please wait…" : submit}
             <ArrowRight />
-          </button>
+          </Button>
         </form>
       )}
       {login ? (
@@ -255,24 +259,17 @@ export default function Auth({
   return (
     <main className="auth">
       <section className="cover">
+        <Scene />
         <Brand />
         <div className="heroText">
-          <span className="eyebrow">Warehouse management</span>
-          <h2>
-            Every movement.
-            <br />
-            <em>One clear view.</em>
-          </h2>
+          <h2>Every carton accounted for</h2>
           <p>
-            Manage inventory, purchasing and fulfillment across your warehouses.
+            Receiving, inventory, purchasing and delivery for all your
+            warehouses, in one place.
           </p>
         </div>
-        <div className="warehouseArt" aria-hidden="true" />
       </section>
-      <section className="signIn">
-        <Brand />
-        {form}
-      </section>
+      <section className="signIn">{form}</section>
     </main>
   );
 }

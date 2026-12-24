@@ -16,7 +16,8 @@ if (!process.argv[2])
 const backend = resolve(process.argv[2]);
 const requireFromApi = createRequire(resolve(backend, "package.json"));
 const { register } = await import(
-  pathToFileURL(requireFromApi.resolve("tsx/esm/api"))
+  // require() resolves to the CommonJS build, which can't register ESM hooks.
+  pathToFileURL(requireFromApi.resolve("tsx/esm/api").replace(/\.cjs$/, ".mjs"))
 );
 const unregister = register();
 const root = `${resolve(backend, "src/app/module")}/`;

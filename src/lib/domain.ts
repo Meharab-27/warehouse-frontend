@@ -297,6 +297,27 @@ export const pages: Record<string, Section> = {
     true,
   ),
   reports: section("Insights", "Reports", [admin, buyer, manager]),
+  copilot: section("Insights", "Ops Copilot", internal, "", "", "", "", true),
+  restock: section(
+    "Insights",
+    "Restock agent",
+    buying,
+    "startedAt trigger status toolCalls finishedAt",
+    "",
+    "warehouseId",
+    "",
+    true,
+  ),
+  anomalies: section(
+    "Insights",
+    "Stock anomalies",
+    supervisors,
+    "title severity type valueAtStake detectedAt status",
+    "",
+    "warehouseId",
+    "OPEN CONFIRMED FALSE_ALARM",
+    true,
+  ),
   forecasts: section(
     "Insights",
     "Forecasts",
@@ -523,6 +544,8 @@ export function destination(r: Row, role: Role) {
     transferId: "transfers",
     productId: "products",
     paymentId: "payments",
+    anomalyId: "anomalies",
+    agentRunId: "restock",
   })) {
     const id = str(r, field);
     if (uuid.test(id) && allowed(key, role)) return `/${key}/${id}`;

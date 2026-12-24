@@ -12,6 +12,7 @@ import {
   canDispatch,
   canView,
   deliveryAddresses,
+  destination,
   emailFeedback,
   isPoCreator,
   roles,
@@ -333,7 +334,16 @@ test("manual payments enforce outstanding amounts and references", () => {
   };
   const a = action("invoices", "SALES_OFFICER", invoice, "payments");
   assert.equal(balance(invoice), 9.98);
-  assert(!action("invoices", "CUSTOMER", invoice, "payments"));
+  // Customers can only pay by card; the method is never theirs to choose.
+  const online = action("invoices", "CUSTOMER", invoice, "payments");
+  assert.deepEqual(
+    payload(online, { ...online.initial, method: "CASH", reference: "x" }, []),
+    { amount: 9.98, method: "STRIPE" },
+  );
+  assert.throws(() => payload(online, { amount: "9.99" }, []));
+  assert(
+    !action("invoices", "CUSTOMER", { ...invoice, status: "PAID" }, "payments"),
+  );
   assert.throws(() => payload(a, { method: "CASH", amount: "9.99" }, []));
   assert.throws(() =>
     payload(a, { method: "MOBILE_BANKING", amount: "9.98" }, []),
@@ -783,4 +793,92 @@ test("deliveryAddresses normalizes null, empty, single, and multiple addresses",
   assert.equal(allowed("sales-orders", "DRIVER"), false);
   assert.equal(allowed("sales-orders", "ADMIN"), true);
   assert.equal(allowed("sales-orders", "WAREHOUSE_MANAGER"), true);
+});
+test("refunds cover settled card payments up to the amount left", () => {
+  const paid = {
+    method: "STRIPE",
+    status: "PARTIALLY_REFUNDED",
+    amount: "50.00",
+    refundedAmount: "19.90",
+  };
+  const refund = action("payments", "SALES_OFFICER", paid, "refund");
+  assert.equal(refund.initial.amount, "30.10");
+  assert.throws(() => payload(refund, { amount: "30.11" }, []));
+  assert.deepEqual(payload(refund, { amount: "30.10" }, []), { amount: 30.1 });
+  for (const other of [
+    { method: "CASH", status: "SUCCEEDED" },
+    { status: "PENDING" },
+    { status: "REFUNDED" },
+  ])
+    assert(!action("payments", "ADMIN", { ...paid, ...other }, "refund"));
+});
+test("validation errors name the input and line they belong to", () => {
+  const order = editor("sales-orders", user("ADMIN"), "w");
+  const caught = (form, lines) => {
+    try {
+      payload(order, form, lines);
+    } catch (e) {
+      return [e.field, e.line];
+    }
+  };
+  const line = { productId: "p", quantity: "1" };
+  assert.deepEqual(caught({ warehouseId: "w" }, [line]), [
+    "customerId",
+    undefined,
+  ]);
+  const form = { warehouseId: "w", customerId: "c" };
+  assert.deepEqual(caught(form, [line, { productId: "q" }]), ["quantity", 1]);
+  assert.deepEqual(caught(form, [line, line]), ["productId", 1]);
+});
+test("AI screens follow API roles and notifications link to them", () => {
+  const id = "3f0c8a52-6f0b-4d0e-9a51-0f2f4f3b7c11";
+  const access = (key) => roles.filter((r) => allowed(key, r));
+  assert.deepEqual(access("restock"), ["ADMIN", "PURCHASE_MANAGER"]);
+  assert.deepEqual(access("anomalies"), ["ADMIN", "WAREHOUSE_MANAGER"]);
+  assert.equal(access("copilot").length, 5);
+  assert.equal(destination({ anomalyId: id }, "ADMIN"), `/anomalies/${id}`);
+  assert.equal(destination({ agentRunId: id }, "ADMIN"), `/restock/${id}`);
+  assert.equal(destination({ anomalyId: id }, "SALES_OFFICER"), undefined);
+});
+test("invitations can be resent only while a partner is still invited", () => {
+  const partner = (status) => ({ user: { status } });
+  for (const section of ["suppliers", "customers"]) {
+    assert(action(section, "ADMIN", partner("INVITED"), "resend-invite"));
+    assert(!action(section, "ADMIN", partner("ACTIVE"), "resend-invite"));
+  }
+});
+test("deliberate service messages are shown but server internals are not", () => {
+  assert.match(
+    normalizeError(503, { message: "AI service is not configured." }).message,
+    /not configured/,
+  );
+  assert.match(
+    normalizeError(500, { message: "relation missing" }).message,
+    /try again later/,
+  );
+  assert.match(
+    normalizeError(502, { message: "prisma.user failed" }).message,
+    /try again later/,
+  );
+});
+test("items without a barcode can be picked by product", () => {
+  const items = [
+    { productId: "done", quantity: 2, pickedQuantity: 2 },
+    { productId: "left", quantity: 2, pickedQuantity: 1 },
+  ];
+  const find = (list) =>
+    actions("sales-orders", user("WAREHOUSE_STAFF"), {
+      id: "record",
+      status: "PICKING",
+      items: list,
+    });
+  const pick = find(items).find((a) => a.name === "Pick by product");
+  assert.deepEqual(payload(pick, { ...pick.initial }, []), {
+    productId: "left",
+    quantity: 1,
+  });
+  assert.deepEqual(
+    find([items[0]]).map((a) => a.name),
+    ["Pack order"],
+  );
 });

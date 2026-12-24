@@ -9,7 +9,7 @@ import {
 import Link from "next/link";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { Socket } from "socket.io-client";
 import { api, type Params } from "@/lib/apiClient";
 import {
@@ -52,10 +52,14 @@ import {
   Loading,
   Pagination,
   Problem,
+  type Sort,
+  SortSelect,
   Table,
   useData,
   useWorkspace,
 } from "./shared";
+import { Button } from "./ui/button";
+import { Input as TextInput } from "./ui/input";
 
 function filters(
   config: Section,
@@ -123,8 +127,13 @@ function filters(
       if (paths[key]) fields.push(lookup(key, `/${paths[key]}`));
     } else fields.push(choice(key, "true false"));
   }
-  if (config.sort) fields.push(choice("sortBy", config.sort));
-  fields.push(choice("sortOrder", "desc asc"));
+  // Sortable lists sort from their column headers instead.
+  if (!config.sort)
+    fields.push({
+      ...choice("sortOrder", "desc asc"),
+      label: "Order",
+      choices: undefined,
+    });
   return fields.map((f) => ({ ...f, required: false }));
 }
 function Barcode() {
@@ -145,7 +154,7 @@ function Barcode() {
     >
       <label className="inputIcon">
         <ScanBarcode />
-        <input
+        <TextInput
           required
           placeholder="Scan or type barcode"
           aria-label="Barcode"
@@ -154,9 +163,13 @@ function Barcode() {
           onChange={(e) => setCode(e.target.value)}
         />
       </label>
-      <button type="submit" disabled={find.isPending || !code.trim()}>
+      <Button
+        variant="outline"
+        type="submit"
+        disabled={find.isPending || !code.trim()}
+      >
         Look up
-      </button>
+      </Button>
       {find.error && <Problem error={find.error} />}
     </form>
   );
@@ -217,7 +230,9 @@ export function Listing({
       ? { warehouseId: wh }
       : {}),
   };
-  const result = useData(path, { ...applied, page, limit });
+  const result = useData(path, { ...applied, page, limit }, true, {
+    keep: true,
+  });
   const records = (result.data?.data || []).filter(
     (r) => report || canView(user, section, r),
   );
@@ -231,6 +246,30 @@ export function Listing({
     socket,
     roomKey ? records.map((r) => str(r, roomKey)).join(",") : "",
   );
+  const total = result.data?.meta?.totalPages;
+  useEffect(() => {
+    // The last page can disappear when its records change or are removed.
+    if (total && page > total) setPage(total);
+  }, [total, page]);
+  const sort: Sort | undefined = config.sort
+    ? {
+        keys: config.sort.split(" "),
+        by: String(filter.sortBy || ""),
+        order: String(filter.sortOrder || "desc"),
+        change: (sortBy, sortOrder) => {
+          const next = sortBy ? { sortBy, sortOrder } : {};
+          const clear = ({ sortBy: _b, sortOrder: _o, ...rest }: Params) =>
+            rest;
+          setFilter({ ...clear(filter), ...next });
+          setDraft({ ...clear(draft), ...next });
+          setPage(1);
+        },
+      }
+    : undefined;
+  const filtering = Object.entries(filter).filter(
+    ([k, v]) => v && !["searchTerm", "sortBy", "sortOrder"].includes(k),
+  ).length;
+  const narrowed = filtering > 0 || !!filter.searchTerm;
   const create = report ? undefined : editor(section, user, wh);
   const active = records.find((r) => r.id && r.id === selected?.id) ?? selected;
   const fields = filters(config, user.role, wh, draft);
@@ -271,30 +310,26 @@ export function Listing({
             </DownloadButton>
           ))}
         {section === "products" && stock.includes(user.role) && (
-          <button type="button" onClick={() => setScan(!scan)}>
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => setScan(!scan)}
+          >
             <ScanBarcode />
             Barcode
-          </button>
+          </Button>
         )}
         {section === "grns" && handling.includes(user.role) && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setReceive(true)}
-          >
+          <Button type="button" onClick={() => setReceive(true)}>
             <Plus />
             Receive goods
-          </button>
+          </Button>
         )}
         {create && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => setAction(create)}
-          >
+          <Button type="button" onClick={() => setAction(create)}>
             <Plus />
             {create.name}
-          </button>
+          </Button>
         )}
       </Header>
       {scan && <Barcode />}
@@ -328,23 +363,24 @@ export function Listing({
           <h2>Select a warehouse to view locations</h2>
           <div className="actions">
             {places.map((r) => (
-              <button
+              <Button
+                variant="outline"
                 type="button"
                 key={str(r, "id")}
                 onClick={() => setWarehouse(str(r, "id"))}
               >
                 {str(r, "name")}
-              </button>
+              </Button>
             ))}
           </div>
         </section>
       ) : (
-        <section className="panel">
+        <section className="panel" aria-busy={result.isFetching}>
           <form className="toolbar" onSubmit={apply}>
             {section !== "notifications" && (
               <label className="inputIcon">
                 <Search />
-                <input
+                <TextInput
                   type="search"
                   aria-label="Search"
                   placeholder={`Search ${config.name.toLowerCase()}`}
@@ -355,38 +391,39 @@ export function Listing({
                 />
               </label>
             )}
-            <button
+            <Button
+              variant="outline"
               type="button"
               aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
             >
               <SlidersHorizontal />
               Filters
-              {Object.values(filter).filter(Boolean).length
-                ? ` · ${Object.values(filter).filter(Boolean).length}`
-                : ""}
-            </button>
-            <button
+              {filtering ? ` · ${filtering}` : ""}
+            </Button>
+            <Button
+              variant="outline"
               type="submit"
               hidden={section === "notifications" && !expanded}
               disabled={invalidRange}
             >
               {expanded ? "Apply" : "Search"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
-              className="icon"
               title="Refresh"
               aria-label="Refresh"
               disabled={result.isFetching}
               onClick={() => result.refetch()}
             >
               <RefreshCw />
-            </button>
-            {Object.keys(draft).length + Object.keys(filter).length > 0 && (
-              <button
+            </Button>
+            {(narrowed || Object.values(draft).some(Boolean)) && (
+              <Button
+                variant="link"
                 type="button"
-                className="plain"
                 onClick={() => {
                   setDraft({});
                   setFilter({});
@@ -394,7 +431,7 @@ export function Listing({
                 }}
               >
                 Reset
-              </button>
+              </Button>
             )}
             {expanded && (
               <div className="filterGrid">
@@ -426,12 +463,21 @@ export function Listing({
           ) : section === "notifications" ? (
             <NotificationList records={records} />
           ) : (
-            <Table
-              records={records}
-              columns={config.columns}
-              href={config.detail ? (r) => `/${section}/${r.id}` : undefined}
-              open={!config.detail ? (r) => setSelected(r) : undefined}
-            />
+            <>
+              {sort && <SortSelect sort={sort} />}
+              <Table
+                records={records}
+                columns={config.columns}
+                sort={sort}
+                empty={
+                  narrowed
+                    ? "Nothing matches. Try a different search or reset the filters."
+                    : `No ${config.name.toLowerCase()} yet`
+                }
+                href={config.detail ? (r) => `/${section}/${r.id}` : undefined}
+                open={!config.detail ? (r) => setSelected(r) : undefined}
+              />
+            </>
           )}
           {result.data?.meta && (
             <Pagination

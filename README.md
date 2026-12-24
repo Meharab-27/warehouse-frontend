@@ -1,0 +1,172 @@
+# StockFlow web app
+
+The web app for StockFlow, a warehouse and supply chain system. Staff, drivers, suppliers and customers each get the screens their role needs, on desktop and on phones. It includes AI tools for restocking, spotting unusual stock loss and asking questions about operations.
+
+It needs the [StockFlow API](https://github.com/Ismail-Munna/Warehouse-Supply-Chain-Management-System-), which holds all the data and rules.
+
+![Landing page with a 3D warehouse: a truck at the dock, a forklift and stocked shelves](docs/screenshots/landing.png)
+
+Once signed in, the overview shows the stock floor in 3D, with one bay per product filled to its current stock level.
+
+![Admin overview with the 3D stock floor, key counts, items needing attention and notifications](docs/screenshots/dashboard.png)
+
+- [Quick start](#quick-start)
+- [AI features](#ai-features)
+- [Roles](#roles)
+- [Routes](#routes)
+- [How the code is organised](#how-the-code-is-organised)
+- [Checks](#checks)
+
+## Stack
+
+Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Zod, shadcn/ui on Base UI, Tailwind CSS 4, three.js for the 3D scenes, Recharts and Socket.IO.
+
+## Quick start
+
+1. Start the API by following its README. It runs on `http://localhost:5000` and accepts browser requests from `http://localhost:3000`.
+2. Install and run the app with Node.js 22 or later and pnpm:
+
+   ```sh
+   pnpm install --frozen-lockfile
+   pnpm dev
+   ```
+
+3. Open [http://localhost:3000](http://localhost:3000) and sign in with an account from the API. Use `localhost` for both apps, not `127.0.0.1`, or the sign-in cookies won't be sent.
+
+There is no sign-up page. An admin invites each user by email. The API's `seed:admin` and `seed:demo` scripts create accounts for local use.
+
+### Configuration
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:5000/api/v1` | Also sets the live-update address. Put it in `.env.local` **before** building. |
+
+This value is visible in the browser. Keep every secret, including AI and Stripe keys, in the API's settings.
+
+## AI features
+
+| Screen | What you can do | Who sees it |
+| --- | --- | --- |
+| **Restock agent** (`/restock`) | See what to reorder and from whom, then draft the purchase orders | Admin, purchase manager |
+| **Stock anomalies** (`/anomalies`) | Review unusual stock loss and activity | Admin, warehouse manager |
+| **Ops Copilot** (`/copilot`) | Ask questions about stock, sales and orders | All staff except drivers |
+
+The AI works inside the API. It can draft purchase orders but never approve or send them, and it only reads data the signed-in user is allowed to see.
+
+### Restock agent
+
+The page opens with calculated suggestions, grouped by supplier and warehouse, and the figures behind them. From there you can:
+
+- turn one suggestion into a draft order, with the form already filled in, or
+- choose **Run agent** to have the AI compare suppliers and draft the orders. This usually takes one to two minutes, and you can leave the page while it works.
+
+Each past run shows its result, its draft orders and the steps it took. A second person approves every order.
+
+### Stock anomalies
+
+![Stock anomalies list with severity, type and reason for each finding](docs/screenshots/anomalies.png)
+
+A scan compares recent activity with each warehouse's own history. Every finding shows its severity, the value at stake and the reasons. Open one to confirm it or mark it as a false alarm, with a note. High-severity findings also arrive as live notifications.
+
+### Ops Copilot
+
+Ask in English or Bangla, for example "Which products are low in Dhaka?". Each answer shows what was looked up, and earlier conversations are saved. The copilot can't change any data.
+
+### Without an AI model
+
+The model is set up on the API with `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL`. If none is connected:
+
+| Feature | Result |
+| --- | --- |
+| Restock agent | Calculated suggestions still work. Running the agent doesn't draft orders. |
+| Stock anomalies | Works fully, because it uses statistics rather than a model |
+| Ops Copilot | Explains that it is unavailable |
+
+## Finding things
+
+Press **Ctrl K** (or **⌘ K**), or choose the search icon on a phone, to jump to any page, record or action your role can use.
+
+## Mobile
+
+Tables become cards, dialogs open from the bottom of the screen, and drivers can tap to call a customer or open an address in Maps. The barcode dialog stays open between scans.
+
+<p>
+  <img src="docs/screenshots/mobile-dashboard.png" alt="Overview on a phone" width="260">
+  <img src="docs/screenshots/mobile-scan.png" alt="Picking an order by barcode on a phone" width="260">
+</p>
+
+## Roles
+
+| Account | Main work |
+| --- | --- |
+| Admin | Setup, users, approvals, dispatch, billing, AI tools and all reports |
+| Purchase manager | Products, supplier prices, purchase orders, ratings, restock agent, forecasts and purchasing reports |
+| Warehouse manager | Receiving, putaway, adjustments, transfers, dispatch, returns, anomalies and stock reports for assigned warehouses |
+| Warehouse staff | Receiving, putaway, transfers, picking and packing in assigned warehouses |
+| Sales officer | Customers, sales orders, shipment tracking, invoices, payments and refunds |
+| Driver | Assigned deliveries, proof of delivery and failure reasons |
+| Supplier | Own purchase orders and delivery dates |
+| Customer | Products, own orders, tracking, invoices and online payment |
+
+## Routes
+
+| Area | Paths |
+| --- | --- |
+| Public | `/` shows the landing page. Signed-in users go to their overview. |
+| Access | `/login`, `/set-password?token=…`, `/forgot-password`, `/reset-password` |
+| Workspace | `/dashboard`, `/notifications`, `/profile`, `/change-password` |
+| Administration | `/users`, `/company`, `/warehouses`, `/locations`, `/categories`, `/units` |
+| Stock | `/products`, `/inventory`, `/movements` |
+| Purchasing and receiving | `/suppliers`, `/purchase-orders`, `/grns`, `/transfers` |
+| Sales and delivery | `/customers`, `/sales-orders`, `/shipments`, `/invoices`, `/payments` |
+| Insights | `/copilot`, `/restock`, `/anomalies`, `/forecasts`, `/reports` and `/reports/{stock,movements,dead-stock,expiry,purchases,suppliers,sales}` |
+
+Most lists accept a record ID after the path, such as `/purchase-orders/<id>`. The others open records in a panel. The actions shown depend on the user's role, their warehouse and the record's status.
+
+## How the code is organised
+
+| Path | Purpose |
+| --- | --- |
+| `src/app` | Layout and entry points. The layout renders the workspace, so the live connection and chosen warehouse survive navigation. The page files are empty on purpose. |
+| `src/components/workspace.tsx` | Session, navigation and choosing the screen |
+| `src/components/ai.tsx` | Restock agent, anomalies and copilot |
+| `src/components/landing.tsx` | Landing page |
+| `src/components/ui` | shadcn/ui components in the StockFlow style |
+| `src/components` | Dashboards, lists, records, forms, search and shared parts |
+| `src/scene` | The 3D scenes. They load after the page and pause when off screen. Without WebGL, a drawing or a plain list takes their place. |
+| `public/roles` | Phone screenshots for the landing page, taken from the demo data |
+| `src/lib/domain.ts` | Pages, roles, columns and statuses |
+| `src/lib/forms.ts` | Form fields and the actions available at each status |
+| `src/lib/validate.ts` | Checks input and builds request bodies |
+| `src/lib/apiClient.ts` | Requests, session refresh, errors and downloads |
+| `src/lib/realtime.ts` | Socket.IO connection |
+
+To add a page or action, start in `domain.ts` and `forms.ts`. Most screens are built from those definitions.
+
+## Checks
+
+```sh
+pnpm exec tsc --noEmit
+pnpm lint
+pnpm test
+pnpm build
+```
+
+To confirm that every form still matches the API, run this straight after `pnpm test`, with the path to an API checkout that has its dependencies installed:
+
+```sh
+node tests/contracts.mjs ../Warehouse-Supply-Chain-Management-System-
+```
+
+It reads the API's validators and routes. It doesn't start a server or send requests.
+
+## API behaviour worth knowing
+
+- **Sessions:** sign-in uses HTTP-only cookies. The app ignores the token values the API also returns in the response body. Changing the password signs the user out.
+- **Dispatch:** only active drivers assigned to the order's warehouse are listed. If the API has no driver list, admins choose from all users and managers enter a driver ID.
+- **Picking:** staff can scan a barcode, or pick by product when an item has none.
+- **Payments:** customers pay through Stripe Checkout when the API has Stripe set up. Stripe confirms the payment separately, so an invoice can take a moment to update. Staff record cash, bank and mobile banking payments by hand.
+- **Uploads:** profile images and delivery proofs can be up to 5 MB. Product and goods receipt photos are links. Submitting proof marks the delivery as complete.
+- **Purchase orders:** rejecting an approved order returns it to draft. A supplier can be rated once the order is closed.
+- **Warehouse limits:** customers can't list warehouses, so their cart uses those from the products and past orders they can see. Managers enter the warehouse ID to transfer stock somewhere they aren't assigned.
+- **Reports:** date filters use UTC days and include the end date.

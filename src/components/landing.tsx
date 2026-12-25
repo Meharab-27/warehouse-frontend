@@ -37,7 +37,7 @@ const steps: { stop: string; name: string; text: string }[] = [
   {
     stop: "Put away",
     name: "Give it a home",
-    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once itâ€™s on a shelf someone can find.",
+    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once itÃ¢â‚¬â„¢s on a shelf someone can find.",
   },
   {
     stop: "Pick",
@@ -189,7 +189,7 @@ const assistants: {
   {
     key: "restock",
     question: "What should we reorder?",
-    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before itâ€™s sent.",
+    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before itÃ¢â‚¬â„¢s sent.",
     sample: (
       <>
         <SampleHead name="Northfield Supplies" side="Draft order">
@@ -212,11 +212,11 @@ const assistants: {
   {
     key: "anomalies",
     question: "Did anything go missing?",
-    text: "A nightly scan compares each warehouse with its own history and flags what doesnâ€™t fit. You decide whether itâ€™s a real problem.",
+    text: "A nightly scan compares each warehouse with its own history and flags what doesnÃ¢â‚¬â„¢t fit. You decide whether itÃ¢â‚¬â„¢s a real problem.",
     sample: (
       <>
         <SampleHead
-          name="31 of 260 units didnâ€™t arrive"
+          name="31 of 260 units didnÃ¢â‚¬â„¢t arrive"
           side={<Badge variant="destructive">High</Badge>}
         >
           Transfer from Central to Riverside
@@ -244,7 +244,7 @@ const assistants: {
   {
     key: "copilot",
     question: "What expires this month?",
-    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and canâ€™t change anything.",
+    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and canÃ¢â‚¬â„¢t change anything.",
     sample: (
       <div className="grid gap-4 p-5">
         <p className="ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-white">
@@ -253,7 +253,7 @@ const assistants: {
         <div className="max-w-[46ch]">
           <p>
             Two batches expire within 30 days. The hand sanitiser needs
-            attention first: at the current rate, about 60 units wonâ€™t sell in
+            attention first: at the current rate, about 60 units wonÃ¢â‚¬â„¢t sell in
             time.
           </p>
           <div className="mt-3 overflow-hidden rounded-xl border">
@@ -386,7 +386,7 @@ const team: {
     key: "purchase-manager",
     name: "Purchase managers",
     icon: ShoppingCart,
-    text: "See whatâ€™s running low and order it from the right supplier.",
+    text: "See whatÃ¢â‚¬â„¢s running low and order it from the right supplier.",
   },
   {
     key: "sales-officer",
@@ -398,7 +398,7 @@ const team: {
     key: "driver",
     name: "Drivers",
     icon: Truck,
-    text: "Open todayâ€™s deliveries, call the customer and attach proof.",
+    text: "Open todayÃ¢â‚¬â„¢s deliveries, call the customer and attach proof.",
   },
   {
     key: "customer",
@@ -549,15 +549,125 @@ export default function Landing() {
           </Link>
         </section>
       </main>
-      <footer className="border-t border-white/10">
-        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
-          <LocationMap />
+      <footer className="border-t border-white/10 bg-[#0b1726]">
+  <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+
+    <LocationMap />
+
+    <div className="grid gap-8 border-t border-white/10 py-8 sm:grid-cols-2 lg:grid-cols-4">
+
+      <div>
+        <Brand />
+
+        <p className="mt-4 text-sm leading-7 text-[#a9bcda]">
+          A smart warehouse and supply chain management
+          platform built to simplify inventory, procurement
+          and logistics.
+        </p>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+
+          <span title="Facebook - coming soon" aria-label="Facebook - coming soon"
+            className="flex size-9 items-center justify-center rounded-full bg-white/10 font-bold text-white">
+            f
+          </span>
+
+          <span title="LinkedIn - coming soon" aria-label="LinkedIn - coming soon"
+            className="flex size-9 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white">
+            in
+          </span>
+
+          <span title="Twitter - coming soon" aria-label="Twitter - coming soon"
+            className="flex size-9 items-center justify-center rounded-full bg-white/10 font-medium text-white">
+            X
+          </span>
+
+          <span title="Email - coming soon" aria-label="Email - coming soon"
+            className="flex size-9 items-center justify-center rounded-full bg-white/10 text-white">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m3 7 9 6 9-6" />
+            </svg>
+          </span>
+
         </div>
-        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-[#a9bcda] md:px-10">
-          <Brand />
-          Warehouse and supply chain management
+      </div>
+
+      <div>
+        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
+          OUR SOLUTIONS
+        </h3>
+
+        <ul className="mt-5 space-y-3 text-sm text-[#a9bcda]">
+          <li>Warehouse Management</li>
+          <li>Inventory Management</li>
+          <li>Purchase &amp; Procurement</li>
+          <li>Sales &amp; Distribution</li>
+          <li>Supply Chain Operations</li>
+          <li>AI-powered Insights</li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
+          COMPANY
+        </h3>
+
+        <ul className="mt-5 space-y-3 text-sm text-[#a9bcda]">
+          <li>About StockFlow</li>
+          <li>Warehouse Operations</li>
+          <li>Business Solutions</li>
+          <li>Supplier Management</li>
+          <li>Customer Support</li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
+          STAY CONNECTED
+        </h3>
+
+        <p className="mt-5 text-sm font-semibold text-white">
+          StockFlow
+        </p>
+
+        <div className="mt-3 flex items-start gap-3 text-sm leading-6 text-[#a9bcda]">
+
+          <svg className="mt-1 shrink-0 text-[#79dbc9]" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+
+          <p>
+            Khulna New Market,
+            New Market Road,
+            Khulna, Bangladesh.
+          </p>
+
         </div>
-      </footer>
+
+        <p className="mt-4 text-sm text-[#a9bcda]">
+          Account access and warehouse assistance.
+        </p>
+
+      </div>
+
+    </div>
+
+    <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-xs text-[#a9bcda] sm:flex-row sm:items-center sm:justify-between">
+
+      <p>
+        &copy; 2026 StockFlow. All rights reserved.
+      </p>
+
+      <p>
+        Warehouse &amp; Supply Chain Management System
+      </p>
+
+    </div>
+
+  </div>
+</footer>
     </div>
   );
 }

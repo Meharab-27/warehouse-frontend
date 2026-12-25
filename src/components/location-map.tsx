@@ -158,87 +158,88 @@ export default function LocationMap() {
     (location ? `&origin=${location.join(",")}` : "");
 
   return (
-    <section className="grid gap-8 py-10 md:grid-cols-2">
-      <div className="flex flex-col justify-center">
-        <p className="mb-3 text-sm font-medium text-mint">
-          VISIT OUR LOCATION
-        </p>
+  <section className="grid items-start gap-10 py-8 lg:grid-cols-[1fr_360px]">
 
-        <h2 className="text-3xl font-semibold text-white">
-          Find StockFlow
-        </h2>
+    <div>
+      <p className="text-xs font-semibold tracking-[0.18em] text-[#79dbc9]">
+        VISIT OUR LOCATION
+      </p>
 
-        <p className="mt-3 text-sm leading-relaxed text-[#a9bcda]">
-          Khulna New Market, New Market Road,
-          Khulna, Bangladesh
-        </p>
+      <h2 className="mt-3 text-3xl font-semibold text-white">
+        Find StockFlow
+      </h2>
 
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs text-[#a9bcda]">
-              Road distance
-            </p>
-            <p className="mt-2 text-xl font-semibold text-white">
-              {distance === null
-                ? "--"
-                : `${distance.toFixed(2)} km`}
-            </p>
+      <p className="mt-3 max-w-lg text-sm leading-7 text-[#a9bcda]">
+        Warehouse and supply chain management made simple.
+        Find our designated warehouse location in Khulna, Bangladesh.
+      </p>
+
+      <div className="mt-6 space-y-5">
+
+        <div className="flex items-start gap-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
           </div>
-
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs text-[#a9bcda]">
-              Estimated drive
+          <div>
+            <p className="text-sm font-semibold text-white">
+              Warehouse Address
             </p>
-            <p className="mt-2 text-xl font-semibold text-white">
-              {duration === null
-                ? "--"
-                : `${Math.ceil(duration)} min`}
+            <p className="mt-1 text-sm text-[#a9bcda]">
+              Khulna New Market, New Market Road,
+              Khulna, Bangladesh
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={findRoute}
-          disabled={loading}
-          className="mt-5 rounded-xl bg-blue-600 px-5 py-3 font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
-        >
-          {loading
-            ? "Finding your route..."
-            : location
-              ? "Refresh My Location"
-              : "Use My Current Location"}
-        </button>
+        <div className="flex items-start gap-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <path d="m3 7 9 6 9-6" />
+            </svg>
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-white">
+              Customer Support
+            </p>
+            <p className="mt-1 text-sm text-[#a9bcda]">
+              Account access and warehouse assistance
+            </p>
+          </div>
+        </div>
 
-        <a
-          href={directionsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 rounded-xl border border-white/20 px-5 py-3 text-center text-sm text-white hover:bg-white/10"
-        >
-          Open Directions in Google Maps
-        </a>
+        <div className="flex items-start gap-4">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 21V8l9-5 9 5v13H3Z" />
+              <path d="M8 21V12h8v9" />
+            </svg>
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-white">
+              StockFlow Operations
+            </p>
+            <p className="mt-1 text-sm text-[#a9bcda]">
+              Inventory, procurement, logistics and distribution
+            </p>
+          </div>
+        </div>
 
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-red-400">
-            {error}
-          </p>
-        )}
-
-        <p className="mt-4 text-xs text-[#a9bcda]">
-          Location is requested only when you click the button.
-          Coordinates are sent to the OSRM routing service.
-          Estimated travel time does not include live traffic.
-        </p>
       </div>
+    </div>
 
-      <div className="relative isolate overflow-hidden rounded-2xl border border-white/10">
+    <div className="w-full lg:justify-self-end">
+
+      <div className="relative isolate overflow-hidden rounded-xl border border-white/10">
         <MapContainer
           center={COMPANY}
           zoom={16}
           scrollWheelZoom={false}
           style={{
-            height: "380px",
+            height: "220px",
             width: "100%",
             color: "#111827",
           }}
@@ -294,6 +295,56 @@ export default function LocationMap() {
           <FitMap points={points} />
         </MapContainer>
       </div>
-    </section>
-  );
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+
+        <button
+          type="button"
+          onClick={findRoute}
+          disabled={loading}
+          className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-2 py-2.5 text-xs font-medium text-white transition hover:border-blue-400 hover:bg-white/5 disabled:opacity-50"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="m22 2-7 20-4-9-9-4 20-7Z" />
+          </svg>
+          {loading ? "Locating..." : "My Direction"}
+        </button>
+
+        <a
+          href={directionsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-2 py-2.5 text-xs font-medium text-white transition hover:border-blue-400 hover:bg-white/5"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#79dbc9" strokeWidth="2">
+            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          Google Maps
+        </a>
+
+      </div>
+
+      {error && (
+        <p role="alert" className="mt-3 text-xs text-red-400">
+          {error}
+        </p>
+      )}
+
+      {distance !== null && duration !== null && !error && (
+        <p role="status" className="sr-only">
+          Route calculated successfully.
+          Distance: {distance} meters.
+          Estimated duration: {duration} seconds.
+        </p>
+      )}
+
+      <p className="mt-3 text-[10px] leading-relaxed text-[#a9bcda]">
+        Location is requested only when you click My Direction.
+        Coordinates are sent to the OSRM routing service.
+      </p>
+
+    </div>
+  </section>
+);
 }

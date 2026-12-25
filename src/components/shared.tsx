@@ -6,7 +6,9 @@ import {
   ArrowUp,
   Box,
   ChevronRight,
+  ClipboardList,
   Download,
+  FilePenLine,
   Inbox,
   RefreshCw,
   TriangleAlert,
@@ -179,14 +181,25 @@ export function Dialog({
       ) ?? popup.current
     );
   };
+  const icon = drawer ? (
+    <ClipboardList size={18} strokeWidth={1.9} />
+  ) : (
+    <FilePenLine size={18} strokeWidth={1.9} />
+  );
   const inside = (
     <>
       <div className="dialogTop">
-        <DialogTitle className="min-w-0">{name}</DialogTitle>
+        <div className="dialogHeading">
+          <span className="dialogIcon" aria-hidden="true">
+            {icon}
+          </span>
+          <DialogTitle className="min-w-0">{name}</DialogTitle>
+        </div>
         <Button
           variant="ghost"
           size="icon"
           type="button"
+          className="border-border/80 bg-white text-muted-foreground shadow-[0_1px_2px_#0d204114] hover:border-primary/25 hover:bg-white hover:text-foreground"
           aria-label="Close"
           disabled={busy}
           onClick={close}
@@ -207,7 +220,7 @@ export function Dialog({
           ref={popup}
           initialFocus={focus}
           showCloseButton={false}
-          className="block overflow-auto overscroll-contain bg-background data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]"
+          className="block overflow-auto overscroll-contain bg-[linear-gradient(180deg,#f9fbff_0%,#f2f5fb_100%)] data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]"
         >
           {inside}
         </SheetContent>
@@ -219,7 +232,7 @@ export function Dialog({
         ref={popup}
         initialFocus={focus}
         showCloseButton={false}
-        className="block max-h-[90dvh] overflow-auto overscroll-contain p-0 sm:max-w-[680px] max-md:top-auto max-md:bottom-0 max-md:max-w-full max-md:translate-y-0 max-md:rounded-b-none max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-10"
+        className="block max-h-[90dvh] overflow-auto overscroll-contain p-0 sm:max-w-[680px] max-md:top-auto max-md:bottom-0 max-md:max-h-[94dvh] max-md:max-w-full max-md:translate-y-0 max-md:rounded-b-none max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-10"
       >
         {inside}
       </DialogContent>

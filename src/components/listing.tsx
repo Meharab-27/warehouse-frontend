@@ -537,27 +537,30 @@ function ReceiptPicker({
   );
   return (
     <Dialog name="Choose a purchase order" close={close}>
-      {sent.error && (
-        <Problem error={sent.error} retry={() => sent.refetch()} />
-      )}
-      {partial.error && (
-        <Problem error={partial.error} retry={() => partial.refetch()} />
-      )}
-      {sent.isLoading || partial.isLoading ? (
-        <Loading />
-      ) : (
-        <Table
-          columns="poNumber supplier.companyName warehouse.name status"
-          records={eligible}
-          empty="No purchase orders awaiting receipt"
-          open={(r) => {
-            const receive = actions("purchase-orders", user, r).find(
-              (a) => a.lines === "grn",
-            );
-            if (receive) select({ ...receive, name: `Receive ${r.poNumber}` });
-          }}
-        />
-      )}
+      <div className="pad overflow-x-auto">
+        {sent.error && (
+          <Problem error={sent.error} retry={() => sent.refetch()} />
+        )}
+        {partial.error && (
+          <Problem error={partial.error} retry={() => partial.refetch()} />
+        )}
+        {sent.isLoading || partial.isLoading ? (
+          <Loading />
+        ) : (
+          <Table
+            columns="poNumber supplier.companyName warehouse.name status"
+            records={eligible}
+            empty="No purchase orders awaiting receipt"
+            open={(r) => {
+              const receive = actions("purchase-orders", user, r).find(
+                (a) => a.lines === "grn",
+              );
+              if (receive)
+                select({ ...receive, name: `Receive ${r.poNumber}` });
+            }}
+          />
+        )}
+      </div>
     </Dialog>
   );
 }

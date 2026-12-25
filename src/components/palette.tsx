@@ -23,6 +23,7 @@ import {
   CommandItem,
   CommandList,
 } from "./ui/command";
+import { Kbd } from "./ui/kbd";
 
 const searchable = [
   "products",
@@ -199,6 +200,21 @@ export function Palette({
               </CommandGroup>
             )}
           </CommandList>
+          <div className="flex items-center gap-4 border-t border-border/80 bg-[#f8fafe] px-4 py-2.5 text-[11.5px] font-medium text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+              Move
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Kbd>↵</Kbd>
+              Open
+            </span>
+            <span className="ml-auto flex items-center gap-1.5">
+              <Kbd>Esc</Kbd>
+              Close
+            </span>
+          </div>
         </Command>
       </CommandDialog>
       {action && (

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, ScanBarcode, Trash2 } from "lucide-react";
+import { Plus, ScanBarcode, ShieldCheck, Trash2 } from "lucide-react";
 import {
   type FormEvent,
   Fragment,
@@ -695,6 +695,7 @@ export function FormDialog({
                   <Button
                     variant="outline"
                     type="button"
+                    className="w-full border-dashed bg-white/80 text-primary shadow-none hover:border-primary/40 hover:bg-accent"
                     onClick={() =>
                       setLines([
                         ...lines,
@@ -721,12 +722,15 @@ export function FormDialog({
             )}
           </fieldset>
           {review && (
-            <output className="confirm">
-              Check the details above. Nothing is saved until you confirm.
+            <output className="confirm review">
+              <ShieldCheck size={18} aria-hidden="true" />
+              <span>
+                Check the details above. Nothing is saved until you confirm.
+              </span>
             </output>
           )}
           {!fields.length && !a.lines && !a.note && (
-            <p className="confirm">
+            <p className={a.danger ? "confirm confirmDanger" : "confirm"}>
               {a.danger ? "This takes effect immediately." : "Ready to go?"}
             </p>
           )}

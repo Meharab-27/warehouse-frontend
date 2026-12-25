@@ -1,3 +1,4 @@
+import LocationMap from "./location-map-loader";
 import {
   ClipboardList,
   Handshake,
@@ -36,7 +37,7 @@ const steps: { stop: string; name: string; text: string }[] = [
   {
     stop: "Put away",
     name: "Give it a home",
-    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once it’s on a shelf someone can find.",
+    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once itâ€™s on a shelf someone can find.",
   },
   {
     stop: "Pick",
@@ -188,7 +189,7 @@ const assistants: {
   {
     key: "restock",
     question: "What should we reorder?",
-    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before it’s sent.",
+    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before itâ€™s sent.",
     sample: (
       <>
         <SampleHead name="Northfield Supplies" side="Draft order">
@@ -211,11 +212,11 @@ const assistants: {
   {
     key: "anomalies",
     question: "Did anything go missing?",
-    text: "A nightly scan compares each warehouse with its own history and flags what doesn’t fit. You decide whether it’s a real problem.",
+    text: "A nightly scan compares each warehouse with its own history and flags what doesnâ€™t fit. You decide whether itâ€™s a real problem.",
     sample: (
       <>
         <SampleHead
-          name="31 of 260 units didn’t arrive"
+          name="31 of 260 units didnâ€™t arrive"
           side={<Badge variant="destructive">High</Badge>}
         >
           Transfer from Central to Riverside
@@ -243,7 +244,7 @@ const assistants: {
   {
     key: "copilot",
     question: "What expires this month?",
-    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and can’t change anything.",
+    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and canâ€™t change anything.",
     sample: (
       <div className="grid gap-4 p-5">
         <p className="ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-white">
@@ -252,7 +253,7 @@ const assistants: {
         <div className="max-w-[46ch]">
           <p>
             Two batches expire within 30 days. The hand sanitiser needs
-            attention first: at the current rate, about 60 units won’t sell in
+            attention first: at the current rate, about 60 units wonâ€™t sell in
             time.
           </p>
           <div className="mt-3 overflow-hidden rounded-xl border">
@@ -385,7 +386,7 @@ const team: {
     key: "purchase-manager",
     name: "Purchase managers",
     icon: ShoppingCart,
-    text: "See what’s running low and order it from the right supplier.",
+    text: "See whatâ€™s running low and order it from the right supplier.",
   },
   {
     key: "sales-officer",
@@ -397,7 +398,7 @@ const team: {
     key: "driver",
     name: "Drivers",
     icon: Truck,
-    text: "Open today’s deliveries, call the customer and attach proof.",
+    text: "Open todayâ€™s deliveries, call the customer and attach proof.",
   },
   {
     key: "customer",
@@ -549,6 +550,9 @@ export default function Landing() {
         </section>
       </main>
       <footer className="border-t border-white/10">
+        <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+          <LocationMap />
+        </div>
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-[#a9bcda] md:px-10">
           <Brand />
           Warehouse and supply chain management

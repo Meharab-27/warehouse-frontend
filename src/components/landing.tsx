@@ -26,6 +26,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { StockFlowAlertsAndReports, StockFlowFaq, StockFlowForecastAndBins, StockFlowInventorySimulator, StockFlowMetricsStrip } from "./stockflow-additions";
 
 /** The hero, then the five stops one carton makes. */
 const steps: { stop: string; name: string; text: string }[] = [
@@ -549,7 +550,13 @@ export default function Landing() {
           </Link>
         </section>
       </main>
-      <footer className="border-t border-white/10 bg-[#0b1726]">
+      
+        <StockFlowMetricsStrip />
+        <StockFlowInventorySimulator />
+        <StockFlowForecastAndBins />
+        <StockFlowAlertsAndReports />
+        <StockFlowFaq />
+<footer className="border-t border-white/10 bg-[#0b1726]">
   <div className="mx-auto max-w-[1240px] px-5 md:px-10">
 
     <LocationMap />
@@ -671,3 +678,4 @@ export default function Landing() {
     </div>
   );
 }
+

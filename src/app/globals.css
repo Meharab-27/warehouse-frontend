@@ -38,6 +38,10 @@
   --info-soft: #e7effe;
   --chart-in: #12a594;
   --chart-out: #225dde;
+  --chart-1: var(--blue);
+  --chart-2: var(--teal);
+  --chart-3: #7a4fd6;
+  --chart-4: #c2410c;
   --radius: 0.625rem;
   --lift: 0 1px 2px #0d20410a, 0 12px 32px -6px #0d20412e;
   --bar: 0px;
@@ -1117,6 +1121,66 @@
     margin-top: 1px;
     color: var(--blue);
   }
+  .putawaySuggestions {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 14px;
+    border: 1px solid #d9e5f7;
+    border-radius: 14px;
+    background: #f8faff;
+  }
+  .putawaySuggestions > .panelHead {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 0;
+  }
+  .putawaySuggestions > .panelHead > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .putawaySuggestions > .panelHead > div > strong {
+    font-size: 14.5px;
+  }
+  .putawaySuggestions .suggestion {
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--edge);
+  }
+  .putawaySuggestions .suggestion:first-of-type {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .putawaySuggestions .lineHeading {
+    margin-bottom: 0;
+  }
+  .putawaySuggestions .lineHeading > div {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .putawaySuggestions .suggestionBins {
+    display: grid;
+    gap: 6px;
+  }
+  .putawaySuggestions .suggestionBins li {
+    display: grid;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid #e1e9f5;
+    border-radius: 10px;
+    background: #fff;
+    font-size: 13px;
+  }
+  .putawaySuggestions .suggestionBins li strong {
+    font-size: 13.5px;
+  }
+  .putawaySuggestions .suggestionBins li span {
+    color: var(--muted-ink);
+  }
   .fieldGrid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1184,6 +1248,25 @@
   .total {
     text-align: right;
     font-size: 15px;
+  }
+  .reportChart {
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--edge);
+  }
+  .reportChart:has(h2) {
+    display: grid;
+    gap: 10px;
+  }
+  .reportChart h2 {
+    padding: 0;
+    font-size: 14.5px;
+  }
+  .reportChart p {
+    color: var(--muted-ink);
+    font-size: 13.5px;
+  }
+  .reportChart .recharts-legend-wrapper {
+    font-size: 12.5px;
   }
   .picker {
     position: relative;

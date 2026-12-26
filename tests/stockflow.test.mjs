@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   api,
+  chartPoints,
   normalizeError,
   sessionReady,
   url,
@@ -9,6 +10,7 @@ import {
 import {
   allowed,
   balance,
+  binSpace,
   canDispatch,
   canView,
   deliveryAddresses,
@@ -17,7 +19,12 @@ import {
   isPoCreator,
   roles,
 } from "../.next/test/domain.js";
-import { actions, editor, initialLines } from "../.next/test/forms.js";
+import {
+  actions,
+  applyPutawaySuggestion,
+  editor,
+  initialLines,
+} from "../.next/test/forms.js";
 import { payload } from "../.next/test/validate.js";
 
 const user = (role) => ({
@@ -128,6 +135,135 @@ test("receipts require batch details and include damaged and short counts in the
   assert.equal(payload(a, {}, [line]).items[0].acceptedQuantity, 3);
   line.damagedQuantity = 1;
   assert.throws(() => payload(a, {}, [line]));
+});
+test("putaway suggestions fill split bins and bin space previews unlimited capacity", () => {
+  const a = action(
+    "grns",
+    "WAREHOUSE_MANAGER",
+    {
+      warehouseId: "local",
+      status: "REVIEWED",
+      putawayStatus: "PENDING",
+      pendingPutawayQuantity: 7,
+      items: [{ id: "i", acceptedQuantity: 7 }],
+    },
+    "putaway",
+  );
+  const [line] = initialLines(a);
+  const item = {
+    grnItemId: "i",
+    acceptedQuantity: 7,
+    canFulfill: true,
+    requiresSplit: true,
+    unallocatedQuantity: 0,
+    suggestions: [
+      {
+        locationId: "a",
+        code: "BIN-A",
+        capacity: 5,
+        usedQuantity: 2,
+        freeSpace: 3,
+        suggestedQuantity: 3,
+        reason: "SAME_PRODUCT_BATCH",
+      },
+      {
+        locationId: "b",
+        code: "BIN-B",
+        capacity: null,
+        usedQuantity: 1,
+        freeSpace: null,
+        suggestedQuantity: 4,
+        reason: "EMPTY_BIN",
+      },
+    ],
+  };
+  let key = 0;
+  const nextKey = () => `k${++key}`;
+  const lines = applyPutawaySuggestion([line], item, nextKey);
+  assert.equal(lines.length, 2);
+  assert.deepEqual(
+    lines.map((l) => ({
+      locationId: l.locationId,
+      quantity: l.quantity,
+      code: l.location.code,
+      capacity: l.location.capacity,
+      freeSpace: l.location.freeSpace,
+    })),
+    [
+      {
+        locationId: "a",
+        quantity: 3,
+        code: "BIN-A",
+        capacity: 5,
+        freeSpace: 3,
+      },
+      {
+        locationId: "b",
+        quantity: 4,
+        code: "BIN-B",
+        capacity: null,
+        freeSpace: null,
+      },
+    ],
+  );
+  assert.deepEqual(payload(a, {}, lines), {
+    entries: [
+      { grnItemId: "i", locationId: "a", quantity: 3 },
+      { grnItemId: "i", locationId: "b", quantity: 4 },
+    ],
+  });
+  assert.throws(
+    () => payload(a, {}, [lines[0], { ...lines[0], _key: "dup", quantity: 4 }]),
+    /Combine duplicate lines/,
+  );
+  const partial = applyPutawaySuggestion(
+    [line],
+    {
+      ...item,
+      canFulfill: false,
+      unallocatedQuantity: 2,
+      suggestions: [{ ...item.suggestions[0], suggestedQuantity: 5 }],
+    },
+    nextKey,
+  );
+  assert.throws(() => payload(a, {}, partial), /exactly the accepted/);
+  const untouched = [line];
+  assert.equal(
+    applyPutawaySuggestion(untouched, { ...item, grnItemId: "other" }),
+    untouched,
+  );
+  assert.equal(
+    applyPutawaySuggestion(untouched, { ...item, suggestions: [] }),
+    untouched,
+  );
+
+  assert.equal(
+    binSpace({ capacity: 10, usedQuantity: 3, freeSpace: 7 }),
+    "Capacity 10 \u00b7 Used 3 \u00b7 Free 7",
+  );
+  assert.equal(
+    binSpace({ capacity: null, usedQuantity: 3, freeSpace: null }),
+    "Capacity Unlimited \u00b7 Used 3 \u00b7 Free Unlimited",
+  );
+  assert.equal(
+    binSpace({ capacity: 10, usedQuantity: 12 }),
+    "Capacity 10 \u00b7 Used 12 \u00b7 Free 0",
+  );
+  assert.deepEqual(
+    chartPoints({
+      type: "line",
+      labels: ["2026-12-01", "2026-12-02"],
+      series: [
+        { name: "In", data: [2, 3] },
+        { name: "Out", data: [1] },
+      ],
+    }),
+    [
+      { label: "2026-12-01", s0: 2, s1: 1 },
+      { label: "2026-12-02", s0: 3, s1: 0 },
+    ],
+  );
+  assert.deepEqual(chartPoints({ type: "bar", labels: [], series: [] }), []);
 });
 test("putaway enforces full allocations and allows split bins", () => {
   const a = action(

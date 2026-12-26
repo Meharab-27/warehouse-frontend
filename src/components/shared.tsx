@@ -344,6 +344,8 @@ const labels: Record<string, string> = {
   quantityOnHand: "On hand",
   quantityReserved: "Reserved",
   quantityDamaged: "Damaged",
+  usedQuantity: "Used",
+  freeSpace: "Free space",
   isActive: "Status",
   trackBatches: "Batch tracking",
   isExpired: "Expired",
@@ -408,6 +410,12 @@ export function renderValue(r: Row, key: string): ReactNode {
       </div>
     );
   }
+  if (
+    (key === "capacity" || key === "freeSpace") &&
+    v === null &&
+    r.type === "BIN"
+  )
+    return "Unlimited";
   if (v === null || v === undefined || v === "") return "—";
   if (key === "isActive" || key === "isRead")
     return (
@@ -497,7 +505,14 @@ export function Details({ record, fields }: { record: Row; fields: string }) {
     <dl className="facts">
       {fields
         .split(" ")
-        .filter((k) => k && (k === "balance" || at(record, k) != null))
+        .filter(
+          (k) =>
+            k &&
+            (k === "balance" ||
+              at(record, k) != null ||
+              (record.type === "BIN" &&
+                (k === "capacity" || k === "freeSpace"))),
+        )
         .map((key) => (
           <div key={key}>
             <dt>{heading(key)}</dt>
@@ -587,7 +602,13 @@ export function Table({
                     }
                     data-label={heading(k)}
                     data-empty={
-                      k !== "balance" && (at(r, k) ?? "") === ""
+                      k !== "balance" &&
+                      !(
+                        r.type === "BIN" &&
+                        (k === "capacity" || k === "freeSpace") &&
+                        at(r, k) === null
+                      ) &&
+                      (at(r, k) ?? "") === ""
                         ? ""
                         : undefined
                     }

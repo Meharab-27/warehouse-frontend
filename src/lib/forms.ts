@@ -1053,3 +1053,38 @@ export function initialLines(a: Action): Row[] {
     return i;
   });
 }
+/** Replace a putaway item's lines with its suggested bin allocations, including splits. */
+export function applyPutawaySuggestion(
+  lines: Row[],
+  item: Row,
+  newKey: () => string = () => crypto.randomUUID(),
+): Row[] {
+  const grnItemId = str(item, "grnItemId");
+  const suggestions = rows(item.suggestions).filter(
+    (s) => str(s, "locationId") && num(s, "suggestedQuantity") > 0,
+  );
+  const first = lines.findIndex((line) => str(line, "id") === grnItemId);
+  if (!grnItemId || first < 0 || !suggestions.length) return lines;
+  const template = lines[first];
+  const replacement = suggestions.map((s) => ({
+    ...template,
+    _key: newKey(),
+    locationId: str(s, "locationId"),
+    quantity: num(s, "suggestedQuantity"),
+    location: {
+      id: str(s, "locationId"),
+      code: str(s, "code"),
+      type: "BIN",
+      capacity: s.capacity ?? null,
+      usedQuantity: num(s, "usedQuantity"),
+      freeSpace: s.freeSpace ?? null,
+    },
+  }));
+  const before = lines
+    .slice(0, first)
+    .filter((line) => str(line, "id") !== grnItemId);
+  const after = lines
+    .slice(first + 1)
+    .filter((line) => str(line, "id") !== grnItemId);
+  return [...before, ...replacement, ...after];
+}

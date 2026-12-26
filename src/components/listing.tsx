@@ -6,6 +6,7 @@ import {
   Search,
   SlidersHorizontal,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import { useRouter, useSearchParams } from "next/navigation";
@@ -60,6 +61,16 @@ import {
 } from "./shared";
 import { Button } from "./ui/button";
 import { Input as TextInput } from "./ui/input";
+import { Skeleton } from "./ui/skeleton";
+
+const ReportChart = dynamic(() => import("./report-chart"), {
+  ssr: false,
+  loading: () => (
+    <div className="reportChart">
+      <Skeleton className="h-[260px] w-full" />
+    </div>
+  ),
+});
 
 function filters(
   config: Section,
@@ -464,6 +475,12 @@ export function Listing({
             <NotificationList records={records} />
           ) : (
             <>
+              {result.data?.chart && (
+                <ReportChart
+                  chart={result.data.chart}
+                  title={`${config.name} chart`}
+                />
+              )}
               {sort && <SortSelect sort={sort} />}
               <Table
                 records={records}

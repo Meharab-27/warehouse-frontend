@@ -11,6 +11,7 @@ import {
 import { ApiError, api, type Params } from "@/lib/apiClient";
 import {
   at,
+  binSpace,
   customer,
   emailFeedback,
   label,
@@ -23,7 +24,13 @@ import {
   title,
   today,
 } from "@/lib/domain";
-import { type Action, type Field, initialLines, lineFields } from "@/lib/forms";
+import {
+  type Action,
+  applyPutawaySuggestion,
+  type Field,
+  initialLines,
+  lineFields,
+} from "@/lib/forms";
 import { FieldError, payload } from "@/lib/validate";
 import { Picker } from "./picker";
 import { Details, Dialog, Problem, useData, useWorkspace } from "./shared";
@@ -59,12 +66,17 @@ export function useOptions(path: string, params: Params = {}, enabled = true) {
     },
   });
 }
+const putawayReasons: Record<string, string> = {
+  SAME_PRODUCT_BATCH: "Same product and batch",
+  SAME_PRODUCT: "Same product",
+  EMPTY_BIN: "Empty bin",
+  ANY_BIN: "Other bin with space",
+};
 function optionLabel(r: Row, f: Field) {
   if (f.valueKey === "batchId")
     return `${str(r, "batch.batchNumber")} · ${str(r, "product.name")}`;
   if (f.valueKey === "locationId") return str(r, "location.code");
-  if (r.type === "BIN")
-    return `${r.code} · Capacity ${r.capacity ?? "unspecified"}`;
+  if (r.type === "BIN") return `${r.code} · ${binSpace(r)}`;
   if (r.sku) return `${r.name} · ${r.sku}`;
   return [label(r), r.code && r.name ? r.code : r.vehicleNumber]
     .filter(Boolean)
@@ -343,6 +355,10 @@ export function FormDialog({
   }, [error]);
 
   const [key] = useState(() => crypto.randomUUID());
+  const putawayGrnId =
+    a.lines === "putaway"
+      ? a.path.match(/^\/grns\/([^/]+)\/putaway$/)?.[1] || ""
+      : "";
   const purchase = a.lines === "purchase",
     sales = a.lines === "sales",
     transfer = a.lines === "transfer",
@@ -357,6 +373,11 @@ export function FormDialog({
     `/suppliers/${form.supplierId}`,
     {},
     purchase && !!form.supplierId,
+  );
+  const suggestions = useData<Row>(
+    putawayGrnId ? `/grns/${putawayGrnId}/putaway-suggestions` : "",
+    {},
+    !!putawayGrnId,
   );
   const priorOrders = useOptions("/sales-orders", {}, portal && sales);
   const supplierProducts = rows(supplier.data?.data.products);
@@ -493,6 +514,20 @@ export function FormDialog({
     (acc, l) => acc + num(l, "quantity") * productPrice(l),
     0,
   );
+  const suggestionItems = rows(suggestions.data?.data.items);
+  const locked = save.isPending || review;
+  const applicableSuggestions = suggestionItems.filter(
+    (item) =>
+      rows(item.suggestions).length > 0 &&
+      lines.some((line) => str(line, "id") === str(item, "grnItemId")),
+  );
+  const applySuggestions = (items: Row[]) => {
+    if (locked || !items.length) return;
+    touch();
+    setLines((current) =>
+      items.reduce((next, item) => applyPutawaySuggestion(next, item), current),
+    );
+  };
   return (
     <Dialog name={a.name} close={leave} busy={save.isPending}>
       <form ref={formRef} onSubmit={submit} noValidate>
@@ -503,6 +538,106 @@ export function FormDialog({
             </div>
           )}
           {a.note && <p className="note">{a.note}</p>}
+          {putawayGrnId && (
+            <section className="putawaySuggestions">
+              <div className="panelHead">
+                <div>
+                  <strong>Suggested bins</strong>
+                  <small>
+                    Ranked by same product and batch, same product, empty bin,
+                    then any bin with free space.
+                  </small>
+                </div>
+                {applicableSuggestions.length > 1 && (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={locked}
+                    onClick={() => applySuggestions(applicableSuggestions)}
+                  >
+                    Use suggested bins
+                  </Button>
+                )}
+              </div>
+              {suggestions.error ? (
+                <Problem
+                  error={suggestions.error}
+                  retry={() => suggestions.refetch()}
+                />
+              ) : !suggestions.data ? (
+                <small>Checking bin capacity…</small>
+              ) : !suggestionItems.length ? (
+                <small>No accepted items are waiting for putaway.</small>
+              ) : (
+                suggestionItems.map((item) => {
+                  const grnItemId = str(item, "grnItemId");
+                  const choices = rows(item.suggestions);
+                  const hasLine = lines.some(
+                    (line) => str(line, "id") === grnItemId,
+                  );
+                  const allocated =
+                    num(item, "acceptedQuantity") -
+                    num(item, "unallocatedQuantity");
+                  return (
+                    <article className="suggestion" key={grnItemId}>
+                      <div className="lineHeading">
+                        <div>
+                          <strong>{str(item, "productName")}</strong>
+                          <small>
+                            {[
+                              str(item, "productSku"),
+                              str(item, "batchNumber"),
+                              `Accepted ${num(item, "acceptedQuantity")}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </small>
+                        </div>
+                        <Button
+                          variant="outline"
+                          type="button"
+                          disabled={locked || !hasLine || !choices.length}
+                          onClick={() => applySuggestions([item])}
+                        >
+                          {choices.length > 1 ? "Use split" : "Use bin"}
+                        </Button>
+                      </div>
+                      {choices.length ? (
+                        <ul className="suggestionBins">
+                          {choices.map((s) => (
+                            <li key={str(s, "locationId")}>
+                              <strong>{str(s, "code")}</strong>
+                              <span>
+                                {putawayReasons[str(s, "reason")] ||
+                                  title(str(s, "reason"))}
+                              </span>
+                              <small>
+                                {binSpace(s)} · Suggested{" "}
+                                {num(s, "suggestedQuantity")}
+                              </small>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="dangerText">
+                          No active bin has free space in this warehouse.
+                        </p>
+                      )}
+                      {item.canFulfill === false &&
+                        num(item, "unallocatedQuantity") > 0 && (
+                          <p className="dangerText" role="alert">
+                            Suggested bins fit {Math.max(0, allocated)} of{" "}
+                            {num(item, "acceptedQuantity")}. Add another bin for
+                            the remaining {num(item, "unallocatedQuantity")}{" "}
+                            units.
+                          </p>
+                        )}
+                    </article>
+                  );
+                })
+              )}
+            </section>
+          )}
           {priorOrders.error && (
             <Problem
               error={priorOrders.error}

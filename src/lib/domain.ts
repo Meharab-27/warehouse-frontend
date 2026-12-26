@@ -55,6 +55,18 @@ export const money = (v: unknown) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+/** Capacity, used quantity and free space for a bin row. */
+export function binSpace(r: Row) {
+  const used = num(r, "usedQuantity");
+  const unlimited = r.capacity == null;
+  const capacity = unlimited ? "Unlimited" : r.capacity;
+  const free = unlimited
+    ? "Unlimited"
+    : r.freeSpace == null
+      ? Math.max(0, Number(r.capacity) - used)
+      : r.freeSpace;
+  return `Capacity ${capacity} · Used ${used} · Free ${free}`;
+}
 export const balance = (r: Row) =>
   r.status === "VOID"
     ? 0
@@ -338,7 +350,7 @@ export const pages: Record<string, Section> = {
     "Administration",
     "Locations",
     stock,
-    "code type parent.code capacity _count.children isActive",
+    "code type parent.code capacity usedQuantity freeSpace _count.children isActive",
     "code type createdAt",
     "type parentId isActive",
     locationTypes,

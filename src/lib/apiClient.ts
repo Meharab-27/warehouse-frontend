@@ -10,12 +10,30 @@ export type Meta = {
   totalPages: number;
   unreadCount?: number;
 };
+export type ReportChart = {
+  type: "line" | "bar";
+  labels: string[];
+  series: Array<{ name: string; data: number[] }>;
+};
 export type Reply<T> = {
   success: boolean;
   message: string;
   data: T;
   meta?: Meta;
+  chart?: ReportChart;
 };
+export function chartPoints(chart: ReportChart) {
+  const labels = Array.isArray(chart.labels) ? chart.labels : [];
+  const series = Array.isArray(chart.series) ? chart.series : [];
+  return labels.map((label, index) => {
+    const point: Record<string, string | number> = { label: String(label) };
+    series.forEach((entry, i) => {
+      const value = Array.isArray(entry.data) ? entry.data[index] : 0;
+      point[`s${i}`] = Number(value) || 0;
+    });
+    return point;
+  });
+}
 export class ApiError extends Error {
   constructor(
     public status: number,

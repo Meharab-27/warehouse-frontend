@@ -66,7 +66,7 @@ const info: Record<string, string> = {
   categories: "name description",
   units: "name abbreviation description",
   locations:
-    "code type parent.code capacity _count.children _count.inventories",
+    "code type parent.code capacity usedQuantity freeSpace _count.children _count.inventories",
   suppliers:
     "companyName user.name user.email contactPerson phone address paymentTerms averageRating _count.purchaseOrders",
   customers:
@@ -379,6 +379,14 @@ export function RecordDetails({
             name={`${str(r, "invoiceNumber")}.pdf`}
           >
             Invoice PDF
+          </DownloadButton>
+        )}
+        {section === "shipments" && !!str(r, "challanNumber") && (
+          <DownloadButton
+            path={`/shipments/${id}/challan`}
+            name={`${str(r, "challanNumber")}.pdf`}
+          >
+            Challan PDF
           </DownloadButton>
         )}
         {showDispatch && (

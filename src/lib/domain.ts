@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export const roles = [
   "ADMIN",
   "PURCHASE_MANAGER",
@@ -59,13 +61,17 @@ export const money = (v: unknown) =>
 export function binSpace(r: Row) {
   const used = num(r, "usedQuantity");
   const unlimited = r.capacity == null;
-  const capacity = unlimited ? "Unlimited" : r.capacity;
+  const capacity = unlimited ? t("Unlimited") : r.capacity;
   const free = unlimited
-    ? "Unlimited"
+    ? t("Unlimited")
     : r.freeSpace == null
       ? Math.max(0, Number(r.capacity) - used)
       : r.freeSpace;
-  return `Capacity ${capacity} · Used ${used} · Free ${free}`;
+  return t("Capacity {capacity} · Used {used} · Free {free}", {
+    capacity: String(capacity),
+    used,
+    free: String(free),
+  });
 }
 export const balance = (r: Row) =>
   r.status === "VOID"
@@ -82,9 +88,11 @@ export const title = (key: string) => {
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replaceAll(/[-_]/g, " ")
     .toLowerCase();
-  return (words.charAt(0).toUpperCase() + words.slice(1)).replace(
-    /\b(sku|po|grn|url|id)\b/gi,
-    (s) => s.toUpperCase(),
+  return t(
+    (words.charAt(0).toUpperCase() + words.slice(1)).replace(
+      /\b(sku|po|grn|url|id|ai)\b/gi,
+      (s) => s.toUpperCase(),
+    ),
   );
 };
 export const label = (r: Row) =>
@@ -188,6 +196,7 @@ const section = (
 });
 export const pages: Record<string, Section> = {
   dashboard: section("Workspace", "Overview", roles),
+  tasks: section("Workspace", "My tasks", roles),
   products: section(
     "Workspace",
     "Products",
@@ -206,6 +215,7 @@ export const pages: Record<string, Section> = {
     "createdAt quantityOnHand quantityReserved",
     "warehouseId productId locationId batchId",
   ),
+  floor: section("Workspace", "Warehouse floor", stock, "", "", "warehouseId"),
   movements: {
     ...section(
       "Workspace",
@@ -334,7 +344,7 @@ export const pages: Record<string, Section> = {
     "Insights",
     "Forecasts",
     buying,
-    "productName productSku warehouseName safetyStock available incoming forecast suggestedOrder",
+    "productName productSku warehouseName available incoming daysOfStock forecast change confidence suggestedOrder",
     "productName forecast suggestedOrder available",
     "warehouseId productId",
   ),
@@ -382,6 +392,16 @@ export const pages: Record<string, Section> = {
     true,
   ),
   company: section("Administration", "Company", [admin]),
+  audit: section(
+    "Administration",
+    "Activity log",
+    [admin],
+    "createdAt userName role action entity entityId",
+    "",
+    "userId entity",
+    "auth users products inventory purchase-orders grns transfers sales-orders shipments invoices payments customers suppliers warehouses locations categories units company ai",
+  ),
+  usage: section("Administration", "AI usage", [admin]),
   notifications: section(
     "Account",
     "Notifications",
@@ -520,16 +540,21 @@ export function emailFeedback(
           : "";
     if (isSendPo)
       return {
-        message: `Purchase order marked as sent, but the supplier email could not be delivered.${suffix}`,
+        message:
+          t(
+            "Purchase order marked as sent, but the supplier email could not be delivered.",
+          ) + suffix,
         tone: "warning",
       };
     if (isInvite)
       return {
-        message: `Record saved, but the invitation email could not be delivered.${suffix}`,
+        message:
+          t("Record saved, but the invitation email could not be delivered.") +
+          suffix,
         tone: "warning",
       };
     return {
-      message: `${fallbackMessage || "Changes saved"}, but the email could not be delivered.${suffix}`,
+      message: `${t(fallbackMessage || "Changes saved")}. ${t("The email could not be delivered.")}${suffix}`,
       tone: "warning",
     };
   }

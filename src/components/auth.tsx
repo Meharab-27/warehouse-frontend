@@ -12,6 +12,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { z } from "zod";
 import { api, endSession, sessionReady } from "@/lib/apiClient";
+import { t } from "@/lib/i18n";
+import { LanguageSwitch } from "./language";
 import { Scene } from "./scene";
 import { Brand, Problem } from "./shared";
 import { Button } from "./ui/button";
@@ -66,14 +68,16 @@ function Password({
           minLength={newPassword ? 8 : 1}
           maxLength={newPassword ? 128 : undefined}
           placeholder={
-            newPassword ? "8 to 128 characters" : "Enter your password"
+            newPassword ? t("8 to 128 characters") : t("Enter your password")
           }
         />
         <Button
           variant="ghost"
           size="icon"
           type="button"
-          aria-label={(visible ? "Hide " : "Show ") + label}
+          aria-label={t(visible ? "Hide {name}" : "Show {name}", {
+            name: t(label),
+          })}
           onClick={() => setVisible(!visible)}
         >
           {visible ? <EyeOff /> : <Eye />}
@@ -102,7 +106,7 @@ export default function Auth({
     : mode;
   const [name, description, submit] = copy[page];
   useEffect(() => {
-    document.title = `${name} | StockFlow`;
+    document.title = `${t(name)} | StockFlow`;
   }, [name]);
   const login = page === "login",
     change = page === "change-password",
@@ -168,22 +172,24 @@ export default function Auth({
   }
   const form = (
     <div className="authBox">
-      <h1>{name}</h1>
-      <p>{description}</p>
+      <h1>{t(name)}</h1>
+      <p>{t(description)}</p>
       {login && params.has("updated") && (
         <div className="success">
-          Password saved. Sign in with your new password.
+          {t("Password saved. Sign in with your new password.")}
         </div>
       )}
       {invite && !token ? (
         <div className="problem">
-          Open the invitation link in your email to activate your account.
+          {t(
+            "Open the invitation link in your email to activate your account.",
+          )}
         </div>
       ) : (
         <form key={page} className="authForm" onSubmit={send}>
           {!invite && !change && (
             <label className="field">
-              Work email
+              {t("Work email")}
               <span className="inputIcon">
                 <Mail />
                 <TextInput
@@ -191,7 +197,7 @@ export default function Auth({
                   name="email"
                   defaultValue={email}
                   autoComplete="username"
-                  placeholder="name@company.com"
+                  placeholder={t("name@company.com")}
                   maxLength={255}
                   required
                 />
@@ -199,11 +205,11 @@ export default function Auth({
             </label>
           )}
           {change && (
-            <Password name="currentPassword" label="Current password" />
+            <Password name="currentPassword" label={t("Current password")} />
           )}
           {reset && (
             <label className="field">
-              Reset code
+              {t("Reset code")}
               <TextInput
                 required
                 name="code"
@@ -217,22 +223,26 @@ export default function Auth({
             <div className="passwordField">
               <Password
                 name="password"
-                label={login ? "Password" : "New password"}
+                label={login ? t("Password") : t("New password")}
                 newPassword={!login}
               />
               {login && (
                 <Link className="textLink" href="/forgot-password">
-                  Forgot password?
+                  {t("Forgot password?")}
                 </Link>
               )}
             </div>
           )}
           {!login && !forgot && (
-            <Password name="confirm" label="Confirm password" newPassword />
+            <Password
+              name="confirm"
+              label={t("Confirm password")}
+              newPassword
+            />
           )}
           {error && <Problem error={error} />}
           <Button size="lg" type="submit" disabled={busy}>
-            {busy ? "Please wait…" : submit}
+            {busy ? t("Please wait…") : t(submit)}
             <ArrowRight />
           </Button>
         </form>
@@ -240,17 +250,17 @@ export default function Auth({
       {login ? (
         <div className="accountHint">
           <ShieldCheck />
-          Access is by invitation only
+          {t("Access is by invitation only")}
         </div>
       ) : (
         <Link className="back" href={change ? "/profile" : "/login"}>
           <ArrowLeft />
-          {change ? "Back to profile" : "Back to sign in"}
+          {change ? t("Back to profile") : t("Back to sign in")}
         </Link>
       )}
       {forgot && (
         <Link className="back" href="/reset-password">
-          I already have a code
+          {t("I already have a code")}
         </Link>
       )}
     </div>
@@ -262,14 +272,18 @@ export default function Auth({
         <Scene />
         <Brand />
         <div className="heroText">
-          <h2>Every carton accounted for</h2>
+          <h2>{t("Every carton accounted for")}</h2>
           <p>
-            Receiving, inventory, purchasing and delivery for all your
-            warehouses, in one place.
+            {t(
+              "Receiving, inventory, purchasing and delivery for all your warehouses, in one place.",
+            )}
           </p>
         </div>
       </section>
-      <section className="signIn">{form}</section>
+      <section className="signIn">
+        {form}
+        <LanguageSwitch className="mt-6" />
+      </section>
     </main>
   );
 }

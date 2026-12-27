@@ -1,9 +1,66 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { api, baseURL } from "./apiClient";
 import type { User } from "./domain";
 
+/** The API paths whose answers an event can change. */
+const affected: Record<string, string[]> = {
+  "stock:updated": [
+    "/inventory",
+    "/products",
+    "/warehouses",
+    "/sales-orders",
+    "/transfers",
+    "/grns",
+    "/purchase-orders",
+    "/dashboard",
+    "/reports",
+    "/forecasts",
+    "/ai/restock-agent/suggestions",
+  ],
+  "shipment:status": ["/shipments", "/sales-orders", "/invoices", "/dashboard"],
+  "payment:updated": ["/payments", "/invoices", "/sales-orders", "/dashboard"],
+  "notification:new": [
+    "/notifications",
+    "/dashboard",
+    "/purchase-orders",
+    "/transfers",
+    "/ai/anomalies",
+  ],
+  "agent:step": ["/ai/restock-agent/runs"],
+  "agent:finished": [
+    "/ai/restock-agent",
+    "/purchase-orders",
+    "/dashboard",
+    "/ai/usage",
+  ],
+};
+/** Events arrive in bursts, so they are collected and answered once. */
+export function refresher(client: QueryClient, userId: string, wait = 250) {
+  const paths = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    add(event: string) {
+      for (const path of affected[event] ?? []) paths.add(path);
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        const changed = [...paths];
+        paths.clear();
+        void client.invalidateQueries({
+          queryKey: ["data", userId],
+          predicate: (query) => {
+            const path = String(query.queryKey[3]);
+            return changed.some((p) => path === p || path.startsWith(`${p}/`));
+          },
+        });
+      }, wait);
+    },
+    stop() {
+      clearTimeout(timer);
+    },
+  };
+}
 export function useRealtime(user: User, warehouseIds: string) {
   const client = useQueryClient();
   const [socket, setSocket] = useState<Socket>();
@@ -17,6 +74,7 @@ export function useRealtime(user: User, warehouseIds: string) {
     const refresh = () => {
       void client.invalidateQueries({ queryKey: ["data", user.id] });
     };
+    const changes = refresher(client, user.id);
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const lost = () => {
@@ -45,16 +103,12 @@ export function useRealtime(user: User, warehouseIds: string) {
       joined = true;
     });
     connection.on("disconnect", lost).on("connect_error", lost);
-    for (const event of [
-      "stock:updated",
-      "shipment:status",
-      "notification:new",
-      "payment:updated",
-    ])
-      connection.on(event, refresh);
+    for (const event of Object.keys(affected))
+      connection.on(event, () => changes.add(event));
     connection.connect();
     return () => {
       clearTimeout(timer);
+      changes.stop();
       disposed = true;
       connection.removeAllListeners();
       connection.disconnect();

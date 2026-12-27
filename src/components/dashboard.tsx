@@ -32,6 +32,7 @@ import {
   supplier,
   title,
 } from "@/lib/domain";
+import { dateLocale, t } from "@/lib/i18n";
 import { StockFloor } from "./floor";
 import type { Day } from "./flow";
 import { useOptions } from "./forms";
@@ -45,6 +46,7 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Briefing } from "./tasks";
 import { Button } from "./ui/button";
 import { NativeSelect } from "./ui/native-select";
 import { Skeleton } from "./ui/skeleton";
@@ -99,8 +101,8 @@ function StatusChart({
   const max = Math.max(1, ...Object.values(data).map(Number));
   return (
     <section className="panel pad">
-      <h2>{name} by status</h2>
-      {!Object.keys(data).length && <Empty>Nothing here yet</Empty>}
+      <h2>{t("{name} by status", { name: t(name) })}</h2>
+      {!Object.keys(data).length && <Empty>{t("Nothing here yet")}</Empty>}
       {Object.entries(data).map(([status, n]) => (
         <Link
           key={status}
@@ -130,7 +132,7 @@ export function Dashboard() {
   const r = dashboard.data.data,
     stats = row(r.stats);
   if (r.role !== user.role)
-    return <Empty>Sign in again to refresh your account.</Empty>;
+    return <Empty>{t("Sign in again to refresh your account.")}</Empty>;
   const keys = Object.keys(stats).filter((k) => metrics[k]);
   const focus =
     user.role === admin
@@ -171,10 +173,10 @@ export function Dashboard() {
   const other = secondary.filter((k) => !alerts.includes(k));
   const others = !!other.length && (
     <section className="panel pad">
-      <h2>Across your warehouses</h2>
+      <h2>{t("Across your warehouses")}</h2>
       {other.map((k) => (
         <div className="metric" key={k}>
-          {metrics[k][0]}
+          {t(metrics[k][0])}
           <strong>
             {k === "totalOutstanding"
               ? money(num(stats, k))
@@ -187,9 +189,9 @@ export function Dashboard() {
   const notifications = (
     <section className="panel">
       <div className="panelHead">
-        <h2>Notifications</h2>
+        <h2>{t("Notifications")}</h2>
         <Link className="textLink" href="/notifications">
-          View all
+          {t("View all")}
         </Link>
       </div>
       {notices.error ? (
@@ -207,8 +209,8 @@ export function Dashboard() {
   return (
     <div className="stack dashboard">
       <Header
-        name={`Welcome back, ${user.name.split(" ")[0]}`}
-        subtitle={new Date().toLocaleDateString("en-GB", {
+        name={t("Welcome back, {name}", { name: user.name.split(" ")[0] })}
+        subtitle={new Date().toLocaleDateString(dateLocale(), {
           weekday: "long",
           day: "numeric",
           month: "long",
@@ -224,9 +226,10 @@ export function Dashboard() {
           }}
         >
           <RefreshCw />
-          Refresh
+          {t("Refresh")}
         </Button>
       </Header>
+      <Briefing />
       {floor ? (
         <div className="dashTop">
           <StockFloor>
@@ -259,7 +262,7 @@ export function Dashboard() {
         <div className="stack">
           {user.role === driver && (
             <section className="panel">
-              <h2>Assigned deliveries</h2>
+              <h2>{t("Assigned deliveries")}</h2>
               <Table
                 records={rows(r.activeShipments).filter(
                   (r) =>
@@ -278,9 +281,9 @@ export function Dashboard() {
           {(!!recentSales || !!recentPurchases) && (
             <section className="panel">
               <div className="panelHead">
-                <h2>Recent orders</h2>
+                <h2>{t("Recent orders")}</h2>
                 <Link className="textLink" href={`/${target}`}>
-                  View all
+                  {t("View all")}
                 </Link>
               </div>
               {!!recentSales && !!recentPurchases && (
@@ -290,8 +293,10 @@ export function Dashboard() {
                   className="px-5 pb-4"
                 >
                   <TabsList>
-                    <TabsTrigger value="sales">Sales</TabsTrigger>
-                    <TabsTrigger value="purchases">Purchases</TabsTrigger>
+                    <TabsTrigger value="sales">{t("Sales")}</TabsTrigger>
+                    <TabsTrigger value="purchases">
+                      {t("Purchases")}
+                    </TabsTrigger>
                   </TabsList>
                 </Tabs>
               )}
@@ -349,7 +354,7 @@ function Stats({
           <>
             <span>
               <Icon />
-              {name}
+              {t(name)}
             </span>
             <strong>
               {k === "totalOutstanding" ? money(value) : value.toLocaleString()}
@@ -380,7 +385,7 @@ function Attention({
 }) {
   return (
     <section className="panel pad">
-      <h2>Needs attention</h2>
+      <h2>{t("Needs attention")}</h2>
       {keys.map((k) => {
         const [name, , Icon] = metrics[k],
           n = num(stats, k);
@@ -392,7 +397,7 @@ function Attention({
           >
             <span>
               <Icon />
-              {name}
+              {t(name)}
             </span>
             <strong>{n.toLocaleString()}</strong>
           </Link>
@@ -428,18 +433,18 @@ function MovementChart() {
     <section className="panel pad">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
-          <h2>Stock in and out</h2>
-          <small>Units moved each day, without adjustments</small>
+          <h2>{t("Stock in and out")}</h2>
+          <small>{t("Units moved each day, without adjustments")}</small>
         </div>
         <NativeSelect
           size="sm"
-          aria-label="Movement period"
+          aria-label={t("Movement period")}
           value={period}
           onChange={(e) => setPeriod(Number(e.target.value))}
         >
-          <option value={7}>Last 7 days</option>
-          <option value={14}>Last 14 days</option>
-          <option value={30}>Last 30 days</option>
+          <option value={7}>{t("Last 7 days")}</option>
+          <option value={14}>{t("Last 14 days")}</option>
+          <option value={30}>{t("Last 30 days")}</option>
         </NativeSelect>
       </div>
       {result.error ? (
@@ -447,12 +452,12 @@ function MovementChart() {
       ) : !result.data ? (
         <Skeleton className="h-[240px]" />
       ) : !days.some((d) => d.in || d.out) ? (
-        <Empty>No stock moved in this period</Empty>
+        <Empty>{t("No stock moved in this period")}</Empty>
       ) : (
         <FlowChart days={days} />
       )}
       <Link className="textLink mt-3" href="/movements">
-        View every movement
+        {t("View every movement")}
       </Link>
     </section>
   );

@@ -14,19 +14,25 @@ import {
   Factory,
   FileText,
   FolderTree,
+  Gauge,
   History,
   KeyRound,
+  Languages,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   type LucideIcon,
   MapPin,
   Menu,
+  Navigation,
   Package,
   PackagePlus,
+  PackageSearch,
   PanelLeftClose,
   PanelLeftOpen,
   ReceiptText,
   Ruler,
+  ScrollText,
   Search,
   ShieldAlert,
   ShoppingCart,
@@ -45,6 +51,7 @@ import {
   useEffect,
   useState,
 } from "react";
+import type { Socket } from "socket.io-client";
 import { toast } from "sonner";
 import { ApiError, api, endSession } from "@/lib/apiClient";
 import {
@@ -61,16 +68,29 @@ import {
   type User,
   uuid,
 } from "@/lib/domain";
+import { count, t } from "@/lib/i18n";
+import { forgetCopies, withSessionCopy } from "@/lib/offline";
 import { useRealtime } from "@/lib/realtime";
-import { Anomalies, Copilot, Restock } from "./ai";
+import { sharing } from "@/lib/sharing";
+import { Anomalies, Restock } from "./ai";
 import Auth, { authRoutes } from "./auth";
+import { BinFloor } from "./bin-floor";
+import { Copilot, CopilotPanel } from "./copilot";
 import { Dashboard } from "./dashboard";
 import { useOptions } from "./forms";
+import { LanguageProvider, useLanguage } from "./language";
 import { Listing } from "./listing";
+import {
+  OfflineStatus,
+  useInstalledApp,
+  useOfflineWork,
+  useUnsent,
+} from "./offline";
 import { Account, NotificationList, RecordPage } from "./records";
 import {
   Brand,
   Context,
+  Dialog,
   Empty,
   Loading,
   Photo,
@@ -78,6 +98,8 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Tasks, useTaskCount } from "./tasks";
+import { useSharing } from "./tracking";
 import { Button } from "./ui/button";
 import {
   DropdownMenu,
@@ -102,14 +124,19 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "./ui/tooltip";
+import { Usage } from "./usage";
 
 const Landing = dynamic(() => import("./landing"));
 const Palette = dynamic(() => import("./palette").then((m) => m.Palette));
 
 const icons: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
+  tasks: ListChecks,
+  floor: Boxes,
+  audit: ScrollText,
+  usage: Gauge,
   products: Package,
-  inventory: Boxes,
+  inventory: PackageSearch,
   movements: History,
   suppliers: Factory,
   "purchase-orders": ShoppingCart,
@@ -137,17 +164,19 @@ const icons: Record<string, LucideIcon> = {
 };
 /** The pages each role opens most, one tap away on a phone. */
 const thumb: Record<Role, string[]> = {
-  ADMIN: ["dashboard", "inventory", "sales-orders", "purchase-orders"],
-  PURCHASE_MANAGER: ["dashboard", "restock", "purchase-orders", "products"],
-  WAREHOUSE_MANAGER: ["dashboard", "inventory", "grns", "sales-orders"],
-  WAREHOUSE_STAFF: ["dashboard", "sales-orders", "grns", "inventory"],
-  SALES_OFFICER: ["dashboard", "sales-orders", "customers", "invoices"],
-  DRIVER: ["dashboard", "shipments", "notifications"],
+  ADMIN: ["dashboard", "tasks", "sales-orders", "purchase-orders"],
+  PURCHASE_MANAGER: ["dashboard", "tasks", "purchase-orders", "restock"],
+  WAREHOUSE_MANAGER: ["dashboard", "tasks", "floor", "sales-orders"],
+  WAREHOUSE_STAFF: ["dashboard", "tasks", "floor", "sales-orders"],
+  SALES_OFFICER: ["dashboard", "tasks", "sales-orders", "invoices"],
+  DRIVER: ["dashboard", "tasks", "shipments", "notifications"],
   SUPPLIER: ["dashboard", "purchase-orders", "notifications"],
   CUSTOMER: ["dashboard", "products", "sales-orders", "invoices"],
 };
 const thumbNames: Record<string, string> = {
   dashboard: "Overview",
+  tasks: "Tasks",
+  floor: "Floor",
   "sales-orders": "Orders",
   "purchase-orders": "Purchases",
   grns: "Receipts",
@@ -162,6 +191,22 @@ const me = async () => {
   return result.data;
 };
 export default function Workspace() {
+  useInstalledApp();
+  return (
+    <LanguageProvider waiting={<Splash />}>
+      {(code) => <Session key={code} />}
+    </LanguageProvider>
+  );
+}
+function Splash() {
+  return (
+    <div className="splash">
+      <Brand />
+      <span className="sr-only">{t("Loading your workspace…")}</span>
+    </div>
+  );
+}
+function Session() {
   const router = useRouter(),
     path = usePathname(),
     client = useQueryClient();
@@ -174,7 +219,7 @@ export default function Workspace() {
     toast[tone](text, { duration: tone === "success" ? 4000 : 9000 });
   const session = useQuery({
     queryKey: ["session"],
-    queryFn: me,
+    queryFn: () => withSessionCopy(me),
     enabled: !auth,
     staleTime: 15000,
     refetchOnWindowFocus: "always",
@@ -183,8 +228,10 @@ export default function Workspace() {
   useEffect(() => {
     function logout() {
       client.clear();
+      sharing.stop();
       setWarehouse("");
-      window.location.replace("/login");
+      // Unsent work stays, and is sent when the same person signs in again.
+      void forgetCopies().then(() => window.location.replace("/login"));
     }
     const channel =
       typeof BroadcastChannel === "undefined"
@@ -217,6 +264,7 @@ export default function Workspace() {
   useEffect(() => {
     if (path === "/" && user) router.replace("/dashboard");
   }, [user, path, router]);
+  const [socket, setSocket] = useState<Socket>();
   if (auth)
     return (
       <Auth
@@ -228,8 +276,8 @@ export default function Workspace() {
         }}
       />
     );
-  if (path === "/" && session.isError) return <Landing />;
-  if (session.isError) {
+  if (path === "/" && session.isError && !user) return <Landing />;
+  if (session.isError && !user) {
     if (session.error instanceof ApiError && session.error.status === 401)
       return (
         <Auth
@@ -243,17 +291,11 @@ export default function Workspace() {
       <div className="splash">
         <Brand />
         <Problem error={session.error} retry={() => session.refetch()} />
-        <Link href="/login">Go to sign in</Link>
+        <Link href="/login">{t("Go to sign in")}</Link>
       </div>
     );
   }
-  if (!user)
-    return (
-      <div className="splash">
-        <Brand />
-        <span className="sr-only">Loading your workspace…</span>
-      </div>
-    );
+  if (!user) return <Splash />;
   const access =
     allowed(key, user.role) &&
     !extra.length &&
@@ -262,11 +304,12 @@ export default function Workspace() {
         ? Object.hasOwn(reports, id) && reports[id].roles.includes(user.role)
         : pages[key].detail && uuid.test(id)));
   return (
-    <Context.Provider value={{ user, notify, warehouse, setWarehouse }}>
+    <Context.Provider value={{ user, notify, warehouse, setWarehouse, socket }}>
       <TooltipProvider>
         <Shell
           current={access ? key : ""}
           id={id}
+          share={setSocket}
           key={`${user.id}/${user.role}`}
         />
         <Toaster
@@ -278,8 +321,17 @@ export default function Workspace() {
     </Context.Provider>
   );
 }
-function Shell({ current, id }: { current: string; id: string }) {
+function Shell({
+  current,
+  id,
+  share,
+}: {
+  current: string;
+  id: string;
+  share: (socket?: Socket) => void;
+}) {
   const { user, notify, warehouse, setWarehouse } = useWorkspace();
+  const { code, change: changeLanguage } = useLanguage();
   const [mini, setMini] = useState(false),
     [mobile, setMobile] = useState(false),
     [alerts, setAlerts] = useState(false),
@@ -299,6 +351,11 @@ function Shell({ current, id }: { current: string; id: string }) {
     user,
     [...new Set([...rooms, warehouse])].filter(Boolean).join(","),
   );
+  useEffect(() => share(socket), [share, socket]);
+  useOfflineWork(online);
+  const unsent = useUnsent().length;
+  const tasks = useTaskCount();
+  const shared = useSharing();
   const unread = useData("/notifications", { limit: 5, isRead: false });
   const total = unread.data?.meta?.unreadCount;
   const config = pages[current];
@@ -310,7 +367,7 @@ function Shell({ current, id }: { current: string; id: string }) {
     setAlerts(false);
     setMobile(false);
   }
-  const pageName = config?.name || "Page unavailable";
+  const pageName = t(config?.name || "Page unavailable");
   useEffect(() => {
     document.title = `${pageName} | StockFlow`;
     document
@@ -329,6 +386,7 @@ function Shell({ current, id }: { current: string; id: string }) {
   useEffect(() => {
     setMini(localStorage.getItem("sidebar") === "compact");
   }, []);
+  const [leaving, setLeaving] = useState(false);
   async function logout() {
     setBusy(true);
     try {
@@ -342,14 +400,14 @@ function Shell({ current, id }: { current: string; id: string }) {
   }
   const nameOf = (key: string) =>
     key === "shipments" && user.role === "DRIVER"
-      ? "My deliveries"
-      : pages[key].name;
+      ? t("My deliveries")
+      : t(pages[key].name);
   const navigation = (compact: boolean) => (
     <>
       <div className="sideTop">
         <Brand />
       </div>
-      <nav className="sideNav" aria-label="Main">
+      <nav className="sideNav" aria-label={t("Main")}>
         {[
           "Workspace",
           "Procurement",
@@ -363,7 +421,7 @@ function Shell({ current, id }: { current: string; id: string }) {
           );
           return entries.length ? (
             <div className="navGroup" key={group}>
-              <h3>{group}</h3>
+              <h3>{t(group)}</h3>
               {entries.map((key) => {
                 const Icon = icons[key];
                 return (
@@ -376,6 +434,7 @@ function Shell({ current, id }: { current: string; id: string }) {
                     >
                       <Icon />
                       <span>{nameOf(key)}</span>
+                      {key === "tasks" && tasks > 0 && <b>{tasks}</b>}
                     </Link>
                   </Hint>
                 );
@@ -386,7 +445,7 @@ function Shell({ current, id }: { current: string; id: string }) {
       </nav>
       <div className="connection">
         <i className={online ? "connected" : ""} />
-        <span>{online ? "Live updates" : "Reconnecting…"}</span>
+        <span>{t(online ? "Live updates" : "Reconnecting…")}</span>
       </div>
     </>
   );
@@ -407,19 +466,26 @@ function Shell({ current, id }: { current: string; id: string }) {
     internal.includes(user.role) &&
     (!id || !!activeReport);
   const everywhere =
-    current === "locations" ? "Select warehouse" : "All warehouses";
-  const actionable = total ? `${total} unread` : "none unread";
+    current === "floor"
+      ? t("My warehouse")
+      : current === "locations"
+        ? t("Select warehouse")
+        : t("All warehouses");
+  const actionable = total ? t("{n} unread", { n: total }) : t("none unread");
   let content: ReactNode;
   if (!config)
     content = (
       <Empty>
-        This page is unavailable for your account.
+        <p>{t("This page is unavailable for your account.")}</p>
         <Link className="textLink" href="/dashboard">
-          Return to overview
+          {t("Return to overview")}
         </Link>
       </Empty>
     );
   else if (current === "dashboard") content = <Dashboard />;
+  else if (current === "tasks") content = <Tasks />;
+  else if (current === "floor") content = <BinFloor places={places} />;
+  else if (current === "usage") content = <Usage />;
   else if (current === "change-password") content = <Auth mode={current} />;
   else if (["profile", "company"].includes(current))
     content = <Account section={current} />;
@@ -442,7 +508,7 @@ function Shell({ current, id }: { current: string; id: string }) {
   return (
     <div className={`workspace${mini ? " mini" : ""}`}>
       <a className="skip" href="#content">
-        Skip to content
+        {t("Skip to content")}
       </a>
       <aside className="sidebar">{navigation(mini)}</aside>
       <Sheet open={mobile} onOpenChange={setMobile}>
@@ -451,10 +517,40 @@ function Shell({ current, id }: { current: string; id: string }) {
           className="sideSheet gap-0 border-0! bg-navy text-white data-[side=left]:w-[290px]"
           showCloseButton={false}
         >
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <SheetTitle className="sr-only">{t("Navigation")}</SheetTitle>
           {navigation(false)}
         </SheetContent>
       </Sheet>
+      {leaving && (
+        <Dialog
+          name={t("Sign out with unsent work?")}
+          close={() => setLeaving(false)}
+          busy={busy}
+        >
+          <div className="formBody">
+            <p>
+              {count(
+                unsent,
+                "1 change hasn’t been sent. It stays on this device and is sent the next time you sign in here.",
+                "{n} changes haven’t been sent. They stay on this device and are sent the next time you sign in here.",
+              )}
+            </p>
+          </div>
+          <div className="dialogActions">
+            <Button
+              variant="outline"
+              type="button"
+              disabled={busy}
+              onClick={() => setLeaving(false)}
+            >
+              {t("Stay signed in")}
+            </Button>
+            <Button type="button" disabled={busy} onClick={logout}>
+              {t("Sign out")}
+            </Button>
+          </div>
+        </Dialog>
+      )}
       <Palette open={search} setOpen={openSearch} icons={icons} />
       <div className="main">
         <header className="topbar">
@@ -463,7 +559,7 @@ function Shell({ current, id }: { current: string; id: string }) {
             size="icon"
             className="desktopOnly"
             type="button"
-            aria-label="Toggle sidebar"
+            aria-label={t("Toggle sidebar")}
             aria-pressed={mini}
             onClick={() => {
               localStorage.setItem("sidebar", mini ? "full" : "compact");
@@ -474,7 +570,7 @@ function Shell({ current, id }: { current: string; id: string }) {
           </Button>
           <Link
             href="/dashboard"
-            aria-label="StockFlow, overview"
+            aria-label={t("StockFlow, overview")}
             className="mark lg:hidden"
           />
           <Button
@@ -484,8 +580,8 @@ function Shell({ current, id }: { current: string; id: string }) {
             onClick={() => setSearch(true)}
           >
             <Search />
-            Search records, pages and actions
-            <Kbd className="ml-auto bg-white">Ctrl K</Kbd>
+            {t("Search records, pages and actions")}
+            <Kbd className="ml-auto bg-white">{t("Ctrl K")}</Kbd>
           </Button>
           <div className="topActions">
             {showWarehouse && (
@@ -504,7 +600,7 @@ function Shell({ current, id }: { current: string; id: string }) {
                 }}
               >
                 <SelectTrigger
-                  aria-label="Warehouse"
+                  aria-label={t("Warehouse")}
                   className="max-w-[210px] max-md:max-w-[38vw]"
                 >
                   <Warehouse className="text-muted-foreground max-md:hidden" />
@@ -525,11 +621,22 @@ function Shell({ current, id }: { current: string; id: string }) {
               size="icon"
               type="button"
               className="lg:hidden"
-              aria-label="Search"
+              aria-label={t("Search")}
               onClick={() => setSearch(true)}
             >
               <Search />
             </Button>
+            <OfflineStatus online={online} />
+            {shared && !shared.problem && current !== "shipments" && (
+              <Link
+                href={`/shipments/${shared.shipmentId}`}
+                className="sharingChip"
+              >
+                <Navigation />
+                <span>{t("Sharing location")}</span>
+              </Link>
+            )}
+            {current !== "copilot" && <CopilotPanel />}
             <Popover open={alerts} onOpenChange={setAlerts}>
               <PopoverTrigger
                 render={
@@ -537,7 +644,7 @@ function Shell({ current, id }: { current: string; id: string }) {
                     variant="ghost"
                     size="icon"
                     className="bell"
-                    aria-label={`Notifications, ${actionable}`}
+                    aria-label={t("Notifications, {n}", { n: actionable })}
                   />
                 }
               >
@@ -551,9 +658,9 @@ function Shell({ current, id }: { current: string; id: string }) {
                 className="max-h-[70dvh] w-[min(94vw,390px)] gap-0 overflow-auto p-0"
               >
                 <div className="panelHead">
-                  <h2>Unread notifications</h2>
+                  <h2>{t("Unread notifications")}</h2>
                   <Link className="textLink" href="/notifications">
-                    View all
+                    {t("View all")}
                   </Link>
                 </div>
                 {unread.error ? (
@@ -574,7 +681,7 @@ function Shell({ current, id }: { current: string; id: string }) {
                   <Button
                     variant="ghost"
                     className="h-12 gap-2.5 px-1.5 text-left text-foreground md:h-12 md:px-2"
-                    aria-label="Account menu"
+                    aria-label={t("Account menu")}
                   />
                 }
               >
@@ -595,22 +702,30 @@ function Shell({ current, id }: { current: string; id: string }) {
                   render={<Link href="/profile" />}
                 >
                   <UserRound />
-                  My profile
+                  {t("My profile")}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-11"
                   render={<Link href="/change-password" />}
                 >
                   <KeyRound />
-                  Change password
+                  {t("Change password")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="min-h-11"
+                  lang={code === "bn" ? "en" : "bn"}
+                  onClick={() => changeLanguage(code === "bn" ? "en" : "bn")}
+                >
+                  <Languages />
+                  {code === "bn" ? "English" : "বাংলা"}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="min-h-11"
                   disabled={busy}
-                  onClick={logout}
+                  onClick={() => (unsent ? setLeaving(true) : logout())}
                 >
                   <LogOut />
-                  Sign out
+                  {t("Sign out")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -626,7 +741,7 @@ function Shell({ current, id }: { current: string; id: string }) {
           {content}
         </main>
       </div>
-      <nav className="tabbar" aria-label="Shortcuts">
+      <nav className="tabbar" aria-label={t("Shortcuts")}>
         {thumb[user.role].map((key) => {
           const Icon = icons[key];
           return (
@@ -636,17 +751,17 @@ function Shell({ current, id }: { current: string; id: string }) {
               aria-current={current === key ? "page" : undefined}
             >
               <Icon />
-              {thumbNames[key] || pages[key].name}
+              {t(thumbNames[key] || pages[key].name)}
             </Link>
           );
         })}
         <button
           type="button"
-          aria-label="Open navigation"
+          aria-label={t("Open navigation")}
           onClick={() => setMobile(true)}
         >
           <Menu />
-          Menu
+          {t("Menu")}
         </button>
       </nav>
     </div>

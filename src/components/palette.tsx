@@ -13,6 +13,7 @@ import {
   title,
 } from "@/lib/domain";
 import { type Action, editor } from "@/lib/forms";
+import { t } from "@/lib/i18n";
 import { FormDialog } from "./forms";
 import { useWorkspace } from "./shared";
 import {
@@ -120,7 +121,7 @@ export function Palette({
       <CommandDialog
         open={open}
         onOpenChange={(now) => (now ? setOpen(true) : finish())}
-        title="Search StockFlow"
+        title={t("Search StockFlow")}
         description="Find a page, a record or something to create"
         className="top-[12svh] sm:max-w-[600px]"
       >
@@ -128,16 +129,16 @@ export function Palette({
           <CommandInput
             value={text}
             onValueChange={setText}
-            placeholder="Search records, pages and actions"
+            placeholder={t("Search records, pages and actions")}
           />
           <CommandList>
             {nothing && (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 {searching
-                  ? "Searching…"
+                  ? t("Searching…")
                   : term.length < 2
-                    ? "Type at least two characters"
-                    : `Nothing matches “${term}”`}
+                    ? t("Type at least two characters")
+                    : t("Nothing matches “{term}”", { term })}
               </p>
             )}
             {!!records.length && (
@@ -192,7 +193,7 @@ export function Palette({
                     >
                       <Icon className="text-muted-foreground" />
                       {key === "shipments" && user.role === driver
-                        ? "My deliveries"
+                        ? t("My deliveries")
                         : p.name}
                     </CommandItem>
                   );
@@ -204,15 +205,15 @@ export function Palette({
             <span className="flex items-center gap-1.5">
               <Kbd>↑</Kbd>
               <Kbd>↓</Kbd>
-              Move
+              {t("Move")}
             </span>
             <span className="flex items-center gap-1.5">
               <Kbd>↵</Kbd>
-              Open
+              {t("Open")}
             </span>
             <span className="ml-auto flex items-center gap-1.5">
-              <Kbd>Esc</Kbd>
-              Close
+              <Kbd>{t("Esc")}</Kbd>
+              {t("Close")}
             </span>
           </div>
         </Command>

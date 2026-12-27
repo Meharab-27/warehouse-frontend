@@ -8,6 +8,7 @@ import {
   YAxis,
 } from "recharts";
 import { type ReportChart as ChartData, chartPoints } from "@/lib/apiClient";
+import { dateLocale, t } from "@/lib/i18n";
 import {
   type ChartConfig,
   ChartContainer,
@@ -33,7 +34,7 @@ function formatLabel(value: unknown) {
   if (!isoDate.test(text)) return text;
   const date = new Date(text);
   if (Number.isNaN(date.getTime())) return text;
-  return date.toLocaleDateString("en-GB", {
+  return date.toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -55,7 +56,7 @@ export default function ReportChart({
   const config: ChartConfig = {};
   series.forEach((entry, index) => {
     config[`s${index}`] = {
-      label: entry.name || `Series ${index + 1}`,
+      label: t(entry.name || "Value"),
       color: palette[index % palette.length],
     };
   });
@@ -88,7 +89,7 @@ export default function ReportChart({
     <div className="reportChart">
       {title && <h2>{title}</h2>}
       {!points.length || !series.length ? (
-        <p>No data to chart for these filters.</p>
+        <p>{t("No data to chart for these filters.")}</p>
       ) : (
         <ChartContainer
           config={config}
@@ -141,10 +142,14 @@ export default function ReportChart({
         </ChartContainer>
       )}
       {chart.type === "bar" && !!points.length && (
-        <p className="sr-only">Bar chart of {title || "report data"}.</p>
+        <p className="sr-only">
+          {t("Bar chart: {name}", { name: title || t("Report") })}
+        </p>
       )}
       {chart.type === "line" && !!points.length && (
-        <p className="sr-only">Line chart of {title || "report data"}.</p>
+        <p className="sr-only">
+          {t("Line chart: {name}", { name: title || t("Report") })}
+        </p>
       )}
     </div>
   );

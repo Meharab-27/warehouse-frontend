@@ -2,37 +2,31 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowUpRight,
-  History,
+  Check,
+  LoaderCircle,
   Play,
   Plus,
   ScanSearch,
-  SendHorizontal,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { ApiError, api } from "@/lib/apiClient";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/apiClient";
 import {
   allowed,
-  buying,
-  handling,
   money,
   num,
-  type Role,
   type Row,
   row,
   rows,
-  sales,
   str,
   title,
 } from "@/lib/domain";
+import { evidence } from "@/lib/evidence";
 import { type Action, editor, reviewAnomaly, scanAnomalies } from "@/lib/forms";
+import { count, t } from "@/lib/i18n";
+import { toolLabel } from "./copilot";
 import { FormDialog } from "./forms";
 import { RichText } from "./richText";
 import {
@@ -50,16 +44,13 @@ import {
 } from "./shared";
 import { Button, buttonVariants } from "./ui/button";
 import { NativeSelect } from "./ui/native-select";
+import { Skeleton } from "./ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
-import { Textarea } from "./ui/textarea";
 
-const toolNames: Record<string, string> = {
-  get_restock_candidates: "Checked which products are running low",
-  compare_suppliers: "Compared suppliers",
-  get_open_purchase_orders: "Checked open purchase orders",
-  create_draft_purchase_orders: "Drafted purchase orders",
-};
-const toolLabel = (tool: string) => toolNames[tool] || title(tool);
+const SeriesChart = dynamic(() => import("./charts"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[200px]" />,
+});
 
 /* ---------------------------------------------------------------- Restock */
 
@@ -72,7 +63,7 @@ function firstSentence(text: string) {
   return line.replace(/[*`]/g, "").match(/^.+?[.!?](?=\s|$)/)?.[0] ?? line;
 }
 function RestockHome() {
-  const { warehouse, notify } = useWorkspace();
+  const { warehouse } = useWorkspace();
   const router = useRouter(),
     client = useQueryClient();
   const [page, setPage] = useState({ page: 1, limit: 10 });
@@ -89,53 +80,52 @@ function RestockHome() {
       api<Row>("/ai/restock-agent/run", {
         method: "POST",
         body: warehouse ? { warehouseId: warehouse } : {},
-        timeout: 240000,
       }),
-    onSuccess: async (res) => {
-      await client.invalidateQueries({ queryKey: ["data"] });
-      const drafts = Array.isArray(res.data.createdPoIds)
-        ? res.data.createdPoIds.length
-        : 0;
-      notify(
-        drafts
-          ? `${drafts} draft purchase order${drafts === 1 ? "" : "s"} ready for approval`
-          : "Run finished. No orders were created.",
-      );
-      router.push(`/restock/${res.data.id}`);
-    },
+    // The run carries on in the background. Its page shows each step.
+    onSuccess: (res) => router.push(`/restock/${res.data.id}`),
     onError: () => client.invalidateQueries({ queryKey: ["data"] }),
   });
-  const working =
-    run.isPending ||
-    (runs.data?.data || []).some(
-      (r) =>
-        r.status === "RUNNING" &&
-        Date.now() - Date.parse(str(r, "startedAt")) < 600000,
-    );
+  const [loaded] = useState(() => Date.now());
+  const current = (runs.data?.data || []).find(
+    (r) =>
+      r.status === "RUNNING" &&
+      loaded - Date.parse(str(r, "startedAt")) < 600000,
+  );
   const candidates = rows(suggestions.data?.data.candidates);
   const offline = status.data && !status.data.data.configured;
   return (
     <div className="stack">
       <Header
-        name="Restock agent"
-        subtitle="Works out what to reorder and from whom, then drafts purchase orders. A second person approves every order before it’s sent."
+        name={t("Restock agent")}
+        subtitle={t(
+          "Works out what to reorder and from whom, then drafts purchase orders. A second person approves every order before it’s sent.",
+        )}
       >
-        <Button type="button" disabled={working} onClick={() => run.mutate()}>
-          <Play />
-          {working ? "Agent is running…" : "Run agent"}
-        </Button>
+        {current ? (
+          <Link
+            href={`/restock/${current.id}`}
+            className={buttonVariants({ variant: "default" })}
+          >
+            <LoaderCircle className="animate-spin" />
+            {t("Watch the agent work")}
+          </Link>
+        ) : (
+          <Button
+            type="button"
+            disabled={run.isPending}
+            onClick={() => run.mutate()}
+          >
+            <Play />
+            {run.isPending ? t("Starting…") : t("Run agent")}
+          </Button>
+        )}
       </Header>
-      {working && (
-        <output className="notice info">
-          The agent is comparing stock, demand and suppliers. This usually takes
-          one to two minutes. You can leave this page and come back.
-        </output>
-      )}
       {run.error && <Problem error={run.error} />}
       {offline && (
         <output className="notice">
-          No AI model is connected, so running the agent won’t draft orders. The
-          calculated suggestions below still work.
+          {t(
+            "No AI model is connected, so running the agent won’t draft orders. The calculated suggestions below still work.",
+          )}
         </output>
       )}
       {suggestions.error ? (
@@ -148,15 +138,16 @@ function RestockHome() {
       ) : !candidates.length ? (
         <section className="panel">
           <Empty>
-            Nothing to reorder. Stock, deliveries on the way and existing drafts
-            cover expected demand.
+            {t(
+              "Nothing to reorder. Stock, deliveries on the way and existing drafts cover expected demand.",
+            )}
           </Empty>
         </section>
       ) : (
         <>
           <Proposals data={suggestions.data.data} />
           <section className="panel">
-            <h2>Why these products</h2>
+            <h2>{t("Why these products")}</h2>
             <Table
               records={candidates}
               columns="productName warehouseName available incoming inDraftPurchaseOrders reorderLevel monthlyForecast neededQuantity"
@@ -166,7 +157,7 @@ function RestockHome() {
         </>
       )}
       <section className="panel">
-        <h2>Past runs</h2>
+        <h2>{t("Past runs")}</h2>
         {runs.error ? (
           <Problem error={runs.error} retry={() => runs.refetch()} />
         ) : !runs.data ? (
@@ -217,16 +208,19 @@ function Proposals({ data }: { data: Row }) {
   return (
     <section className="stack">
       <div>
-        <h2>Suggested orders</h2>
+        <h2>{t("Suggested orders")}</h2>
         <p>
-          Best-scored supplier for each product, based on price, lead time, fill
-          rate, quality and rating.
+          {t(
+            "Best-scored supplier for each product, based on price, lead time, fill rate, quality and rating.",
+          )}
         </p>
       </div>
       {!!unsourced.length && (
         <output className="notice">
-          No active supplier for {unsourced.join(", ")}. Add one under Suppliers
-          to include {unsourced.length === 1 ? "it" : "them"}.
+          {t(
+            "No active supplier for {names}. Add one under Suppliers to include it here.",
+            { names: unsourced.join(", ") },
+          )}
         </output>
       )}
       <div className="proposals">
@@ -238,7 +232,9 @@ function Proposals({ data }: { data: Row }) {
             <div className="panelHead">
               <div>
                 <h3>{str(p, "supplierName")}</h3>
-                <small>Deliver to {str(p, "warehouseName")}</small>
+                <small>
+                  {t("Deliver to {place}", { place: str(p, "warehouseName") })}
+                </small>
               </div>
               <strong>{money(p.total)}</strong>
             </div>
@@ -254,7 +250,7 @@ function Proposals({ data }: { data: Row }) {
             </ul>
             <Button variant="outline" type="button" onClick={() => draft(p)}>
               <Plus />
-              Create draft order
+              {t("Create draft order")}
             </Button>
           </article>
         ))}
@@ -265,21 +261,102 @@ function Proposals({ data }: { data: Row }) {
     </section>
   );
 }
+const phases: [name: string, tools: string[]][] = [
+  ["Check stock and demand", ["get_restock_candidates"]],
+  [
+    "Compare suppliers and open orders",
+    ["compare_suppliers", "get_open_purchase_orders"],
+  ],
+  ["Draft purchase orders", ["create_draft_purchase_orders"]],
+];
+/** What a step found, in a few words. */
+function finding(step: Row) {
+  const out = row(step.output);
+  if (str(out, "error")) return str(out, "error");
+  const tool = str(step, "toolName");
+  if (tool === "get_restock_candidates" && num(out, "total"))
+    return count(
+      num(out, "total"),
+      "{n} product needs stock",
+      "{n} products need stock",
+    );
+  if (tool === "compare_suppliers") {
+    const names = new Set(
+      rows(step.output).flatMap((p) =>
+        rows(p.options).map((o) => str(o, "supplierName")),
+      ),
+    );
+    return names.size ? [...names].join(", ") : "";
+  }
+  if (tool === "create_draft_purchase_orders")
+    return rows(out.created)
+      .map((o) => `${str(o, "poNumber")} (${money(o.totalAmount)})`)
+      .join(", ");
+  return "";
+}
+function useSeconds(start: string, running: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return Math.max(0, Math.round((now - Date.parse(start)) / 1000));
+}
+function Progress({ run, steps }: { run: Row; steps: Row[] }) {
+  const running = run.status === "RUNNING";
+  const seconds = useSeconds(str(run, "startedAt"), running);
+  const used = new Set(steps.map((s) => str(s, "toolName")).filter(Boolean));
+  const reached = phases.findLastIndex(([, tools]) =>
+    tools.some((tool) => used.has(tool)),
+  );
+  return (
+    <section className="panel pad agent" aria-live="polite">
+      <div className="agentTop">
+        <LoaderCircle className="animate-spin" />
+        <h2>{t("The agent is working")}</h2>
+        <time>
+          {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        </time>
+      </div>
+      <p>
+        {t(
+          "You can leave this page. Nothing is ordered until someone else approves it.",
+        )}
+      </p>
+      <ol className="agentPhases">
+        {phases.map(([name], i) => {
+          const state =
+            i < reached ? "done" : i === Math.max(0, reached) ? "now" : "next";
+          return (
+            <li key={name} data-state={state}>
+              {state === "done" ? <Check /> : <i />}
+              {t(name)}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
 function RestockRun({ id }: { id: string }) {
   const [running, setRunning] = useState(false);
+  // Each step arrives as a live event. This is the fallback when that drops.
   const query = useData<Row>(`/ai/restock-agent/runs/${id}`, {}, true, {
-    refetchInterval: running ? 5000 : false,
+    refetchInterval: running ? 4000 : false,
   });
   const r = query.data?.data;
   const active = r?.status === "RUNNING";
   useEffect(() => setRunning(active), [active]);
   const orders = rows(r?.purchaseOrders),
-    steps = rows(r?.steps);
+    steps = rows(r?.steps).filter(
+      (s) => s.toolName || s.kind === "ERROR" || str(s, "content"),
+    );
   return (
     <div className="stack">
       <Link href="/restock" className="back">
         <ArrowLeft />
-        Restock agent
+        {t("Restock agent")}
       </Link>
       {query.error ? (
         <Problem error={query.error} retry={() => query.refetch()} />
@@ -287,22 +364,22 @@ function RestockRun({ id }: { id: string }) {
         <Loading />
       ) : (
         <>
-          <Header name="Restock run" />
-          <section className="panel pad">
-            <div className="sectionTitle">
-              <h2>Result</h2>
-              <Badge value={r.status} />
-            </div>
-            {str(r, "summary") ? (
+          <Header name={t("Restock run")} />
+          {active ? (
+            <Progress run={r} steps={steps} />
+          ) : (
+            <section className="panel pad">
+              <div className="sectionTitle">
+                <h2>{t("Result")}</h2>
+                <Badge value={r.status} />
+              </div>
               <RichText text={str(r, "summary")} />
-            ) : (
-              <p>Still working…</p>
-            )}
-            <Details record={r} fields="trigger startedAt finishedAt" />
-          </section>
+              <Details record={r} fields="trigger startedAt finishedAt" />
+            </section>
+          )}
           {!!orders.length && (
             <section className="panel">
-              <h2>Draft orders</h2>
+              <h2>{t("Draft orders")}</h2>
               <Table
                 records={orders}
                 columns="poNumber supplier.companyName warehouse.name totalAmount status"
@@ -310,27 +387,37 @@ function RestockRun({ id }: { id: string }) {
               />
             </section>
           )}
-          {!orders.length && !!rows(row(r.proposals).proposals).length && (
-            <Proposals data={row(r.proposals)} />
-          )}
+          {!active &&
+            !orders.length &&
+            !!rows(row(r.proposals).proposals).length && (
+              <Proposals data={row(r.proposals)} />
+            )}
           {!!steps.length && (
             <section className="panel pad">
-              <h2>How it got there</h2>
-              <ol className="steps">
+              <h2>
+                {active ? t("What it has done so far") : t("How it got there")}
+              </h2>
+              <ol className="agentSteps">
                 {steps.map((s) => (
                   <li
-                    key={str(s, "id")}
-                    className={s.kind === "ERROR" ? "failed" : ""}
+                    key={str(s, "id") || str(s, "index")}
+                    data-kind={
+                      s.kind === "ERROR" || str(s, "output.error")
+                        ? "failed"
+                        : s.toolName
+                          ? "tool"
+                          : "thought"
+                    }
                   >
                     <strong>
                       {s.toolName
                         ? toolLabel(str(s, "toolName"))
                         : s.kind === "ERROR"
-                          ? "Problem"
-                          : "Reasoning"}
+                          ? t("Problem")
+                          : t("Reasoning")}
                     </strong>
+                    {finding(s) && <span>{finding(s)}</span>}
                     {str(s, "content") && <p>{str(s, "content")}</p>}
-                    {str(s, "output.error") && <p>{str(s, "output.error")}</p>}
                   </li>
                 ))}
               </ol>
@@ -351,6 +438,10 @@ const anomalyTypes: Record<string, string> = {
   SUPPLIER_QUALITY: "Supplier quality",
   TRANSFER_LOSS: "Transfer loss",
   SALES_SPIKE: "Sales spike",
+};
+const typeName = (r: Row) => {
+  const type = str(r, "type");
+  return anomalyTypes[type] ? t(anomalyTypes[type]) : title(type);
 };
 const reasonsOf = (r: Row) =>
   Array.isArray(r.reasons) ? r.reasons.map(String) : [];
@@ -380,12 +471,14 @@ function AnomalyList() {
   return (
     <div className="stack">
       <Header
-        name="Stock anomalies"
-        subtitle="Unexplained changes compared with each warehouse’s own history. A flag is a reason to look, not proof of a problem."
+        name={t("Stock anomalies")}
+        subtitle={t(
+          "Unexplained changes compared with each warehouse’s own history. A flag is a reason to look, not proof of a problem.",
+        )}
       >
         <Button type="button" onClick={() => setScan(true)}>
           <ScanSearch />
-          Run scan
+          {t("Run scan")}
         </Button>
       </Header>
       <div className="filterBar">
@@ -395,7 +488,7 @@ function AnomalyList() {
             change({ status: v === "ALL" ? "" : String(v) })
           }
         >
-          <TabsList aria-label="Status" className="max-md:w-full">
+          <TabsList aria-label={t("Status")} className="max-md:w-full">
             {[
               ["OPEN", "To review"],
               ["CONFIRMED", "Confirmed"],
@@ -403,17 +496,17 @@ function AnomalyList() {
               ["ALL", "All"],
             ].map(([value, name]) => (
               <TabsTrigger key={value} value={value} className="max-md:px-1">
-                {name}
+                {t(name)}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
         <NativeSelect
-          aria-label="Severity"
+          aria-label={t("Severity")}
           value={filter.severity}
           onChange={(e) => change({ severity: e.target.value })}
         >
-          <option value="">Any severity</option>
+          <option value="">{t("Any severity")}</option>
           {["HIGH", "MEDIUM", "LOW"].map((s) => (
             <option key={s} value={s}>
               {title(s)}
@@ -421,14 +514,14 @@ function AnomalyList() {
           ))}
         </NativeSelect>
         <NativeSelect
-          aria-label="Type"
+          aria-label={t("Type")}
           value={filter.type}
           onChange={(e) => change({ type: e.target.value })}
         >
-          <option value="">Any type</option>
+          <option value="">{t("Any type")}</option>
           {Object.entries(anomalyTypes).map(([key, name]) => (
             <option key={key} value={key}>
-              {name}
+              {t(name)}
             </option>
           ))}
         </NativeSelect>
@@ -441,8 +534,8 @@ function AnomalyList() {
         ) : !query.data.data.length ? (
           <Empty>
             {filter.status === "OPEN"
-              ? "Nothing to review. Scans run every night, or start one now."
-              : "No anomalies match these filters."}
+              ? t("Nothing to review. Scans run every night, or start one now.")
+              : t("No anomalies match these filters.")}
           </Empty>
         ) : (
           <ul className="cardList">
@@ -451,7 +544,7 @@ function AnomalyList() {
                 <Link href={`/anomalies/${r.id}`}>
                   <span className="cardMeta">
                     <Badge value={r.severity} />
-                    {anomalyTypes[str(r, "type")] || title(str(r, "type"))}
+                    {typeName(r)}
                     {filter.status !== "OPEN" && <Badge value={r.status} />}
                   </span>
                   <strong>{str(r, "title")}</strong>
@@ -459,7 +552,7 @@ function AnomalyList() {
                   <small>
                     {renderValue(r, "detectedAt")}
                     {num(r, "valueAtStake") > 0 &&
-                      ` · ${money(r.valueAtStake)} at stake`}
+                      ` · ${t("{amount} at stake", { amount: money(r.valueAtStake) })}`}
                   </small>
                 </Link>
               </li>
@@ -479,11 +572,62 @@ function AnomalyList() {
     </div>
   );
 }
+/** The numbers that raised the flag, next to what is usual. */
+function EvidenceChart({ anomaly }: { anomaly: Row }) {
+  const found = evidence(anomaly);
+  if (!found) return null;
+  if (found.kind === "history")
+    return (
+      <section className="panel pad">
+        <h2>{found.name}</h2>
+        <p>
+          {t(
+            "The last bar is the period that was flagged. The dashed line is a usual period.",
+          )}
+        </p>
+        <SeriesChart
+          points={found.points}
+          name={found.name}
+          unit={found.unit}
+          usual={found.usual}
+          marked
+          height={230}
+        />
+      </section>
+    );
+  const most = Math.max(found.rate, found.usual, 1);
+  return (
+    <section className="panel pad">
+      <h2>{t("Missing or damaged, as a share of units")}</h2>
+      <dl className="compare">
+        {(
+          [
+            ["This time", found.rate, true],
+            ["Usual", found.usual, false],
+          ] as const
+        ).map(([name, value, flagged]) => (
+          <div key={name}>
+            <dt>{t(name)}</dt>
+            <dd>
+              <i
+                data-flagged={flagged || undefined}
+                style={{ width: `${(value / most) * 100}%` }}
+              />
+              {value.toLocaleString("en-US", { maximumFractionDigits: 1 })}%
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
 function AnomalyPage({ id }: { id: string }) {
   const { user } = useWorkspace();
   const [action, setAction] = useState<Action>();
   const query = useData<Row>(`/ai/anomalies/${id}`);
   const r = query.data?.data;
+  // Nobody clears a flag about their own work. The API refuses it too.
+  const own = !!r?.userId && r.userId === user.id;
   const links = [
     ["products", r?.productId, "Product"],
     ["suppliers", r?.supplierId, "Supplier"],
@@ -493,7 +637,7 @@ function AnomalyPage({ id }: { id: string }) {
     <div className="stack">
       <Link href="/anomalies" className="back">
         <ArrowLeft />
-        Stock anomalies
+        {t("Stock anomalies")}
       </Link>
       {query.error ? (
         <Problem error={query.error} retry={() => query.refetch()} />
@@ -502,27 +646,34 @@ function AnomalyPage({ id }: { id: string }) {
       ) : (
         <>
           <Header name={str(r, "title")}>
-            {r.status === "OPEN" && (
+            {r.status === "OPEN" && !own && (
               <>
                 <Button
                   variant="outline"
                   type="button"
                   onClick={() => setAction(reviewAnomaly(id, "FALSE_ALARM"))}
                 >
-                  False alarm
+                  {t("False alarm")}
                 </Button>
                 <Button
                   type="button"
                   onClick={() => setAction(reviewAnomaly(id, "CONFIRMED"))}
                 >
-                  Confirm anomaly
+                  {t("Confirm anomaly")}
                 </Button>
               </>
             )}
           </Header>
+          {own && r.status === "OPEN" && (
+            <output className="notice">
+              {t(
+                "This is about your own work, so someone else has to review it.",
+              )}
+            </output>
+          )}
           <section className="panel pad">
             <div className="sectionTitle">
-              <h2>{anomalyTypes[str(r, "type")] || title(str(r, "type"))}</h2>
+              <h2>{typeName(r)}</h2>
               <Badge value={r.severity} />
               <Badge value={r.status} />
             </div>
@@ -533,7 +684,7 @@ function AnomalyPage({ id }: { id: string }) {
             </ul>
             <Details
               record={r}
-              fields="valueAtStake windowStart windowEnd detectedAt reviewedAt reviewNote"
+              fields={`${num(r, "valueAtStake") > 0 ? "valueAtStake " : ""}windowStart windowEnd detectedAt reviewedAt reviewNote`}
             />
             <div className="actions">
               {links.map(([key, value, name]) => (
@@ -542,7 +693,7 @@ function AnomalyPage({ id }: { id: string }) {
                   className="textLink"
                   href={`/${key}/${value}`}
                 >
-                  View {String(name).toLowerCase()}
+                  {t("View")} {String(name).toLowerCase()}
                   <ArrowUpRight />
                 </Link>
               ))}
@@ -551,248 +702,18 @@ function AnomalyPage({ id }: { id: string }) {
                   className="textLink"
                   href={`/movements?productId=${r.productId}`}
                 >
-                  View stock movements
+                  {t("View stock movements")}
                   <ArrowUpRight />
                 </Link>
               )}
             </div>
           </section>
+          <EvidenceChart anomaly={r} />
         </>
       )}
       {action && (
         <FormDialog action={action} close={() => setAction(undefined)} />
       )}
-    </div>
-  );
-}
-
-/* ---------------------------------------------------------------- Copilot */
-
-function starters(role: Role) {
-  if (buying.includes(role))
-    return [
-      "Which products are low on stock?",
-      "Which purchase orders are still open?",
-      "Compare our suppliers’ on-time delivery",
-    ];
-  if (handling.includes(role))
-    return [
-      "Which products are low on stock in my warehouse?",
-      "What expires in the next 30 days?",
-      "Which orders are waiting to be picked?",
-    ];
-  return [
-    "Which products are available to sell right now?",
-    "How were sales over the last 30 days?",
-    role === sales
-      ? "Which products are low on stock?"
-      : "What needs my attention today?",
-  ];
-}
-type Message = { id: string; mine: boolean; text: string; tools: string[] };
-
-export function Copilot({ id }: { id: string }) {
-  const { user } = useWorkspace();
-  const router = useRouter(),
-    client = useQueryClient();
-  const [draft, setDraft] = useState(""),
-    [history, setHistory] = useState(false);
-  const status = useData<Row>("/ai/status");
-  const past = useData("/ai/copilot/conversations", { limit: 30 });
-  const thread = useData<Row>(`/ai/copilot/conversations/${id}`, {}, !!id);
-  const end = useRef<HTMLDivElement>(null),
-    input = useRef<HTMLTextAreaElement>(null);
-  const ask = useMutation({
-    mutationFn: (message: string) =>
-      api<Row>("/ai/copilot/chat", {
-        method: "POST",
-        body: { message, ...(id ? { conversationId: id } : {}) },
-        timeout: 180000,
-      }),
-    onSuccess: async (res) => {
-      const conversation = str(res.data, "conversationId");
-      await client.fetchQuery({
-        queryKey: [
-          "data",
-          user.id,
-          user.role,
-          `/ai/copilot/conversations/${conversation}`,
-          {},
-        ],
-        queryFn: () => api<Row>(`/ai/copilot/conversations/${conversation}`),
-        staleTime: 0,
-      });
-      void past.refetch();
-      if (!id) router.replace(`/copilot/${conversation}`);
-      input.current?.focus();
-    },
-    // Put the question back so it can be sent again.
-    onError: (_, message) => setDraft((now) => now || message),
-  });
-  const messages: Message[] = rows(thread.data?.data.messages).map((m) => ({
-    id: str(m, "id"),
-    mine: m.role === "USER",
-    text: str(m, "content"),
-    tools: [...new Set(rows(m.toolsUsed).map((t) => str(t, "tool")))],
-  }));
-  const count = messages.length + (ask.isPending ? 1 : 0);
-  useEffect(() => {
-    if (count) end.current?.scrollIntoView({ block: "end" });
-  }, [count]);
-  const missing =
-    status.error instanceof ApiError && status.error.status === 404;
-  const offline = missing || (status.data && !status.data.data.configured);
-  function send(message: string) {
-    if (!message.trim() || ask.isPending || offline) return;
-    setDraft("");
-    ask.mutate(message.trim());
-  }
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    send(draft);
-  }
-  function onKey(e: KeyboardEvent) {
-    // Enter confirms a word in Bangla and other input methods; don't send then.
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send(draft);
-    }
-  }
-  return (
-    <div className="copilot">
-      <aside className={history ? "open" : ""} aria-label="Conversations">
-        <Link
-          href="/copilot"
-          className={buttonVariants({ variant: "outline" })}
-          onClick={() => {
-            ask.reset();
-            setHistory(false);
-          }}
-        >
-          <Plus />
-          New conversation
-        </Link>
-        {past.error ? (
-          <Problem error={past.error} retry={() => past.refetch()} />
-        ) : (
-          <ul>
-            {(past.data?.data || []).map((c) => (
-              <li key={str(c, "id")}>
-                <Link
-                  href={`/copilot/${c.id}`}
-                  aria-current={c.id === id ? "page" : undefined}
-                  onClick={() => setHistory(false)}
-                >
-                  {str(c, "title")}
-                </Link>
-              </li>
-            ))}
-            {past.data && !past.data.data.length && (
-              <li>
-                <small>Your conversations will appear here.</small>
-              </li>
-            )}
-          </ul>
-        )}
-      </aside>
-      <section className="panel chat">
-        <div className="panelHead">
-          <h1>Ops Copilot</h1>
-          <Button
-            variant="outline"
-            className="historyToggle"
-            type="button"
-            aria-expanded={history}
-            onClick={() => setHistory(!history)}
-          >
-            <History />
-            History
-          </Button>
-        </div>
-        <div className="messages" aria-live="polite">
-          {thread.error && (
-            <Problem error={thread.error} retry={() => thread.refetch()} />
-          )}
-          {id && thread.isLoading && <Loading />}
-          {!id && !ask.isPending && (
-            <div className="welcome">
-              <h2>Ask about stock, orders or suppliers</h2>
-              <p>
-                Answers come from your live StockFlow data, in English or
-                Bangla. The copilot can look things up but can’t change
-                anything.
-              </p>
-              {!offline && (
-                <div>
-                  {starters(user.role).map((q) => (
-                    <Button
-                      variant="outline"
-                      className="h-auto min-h-11 py-2 text-left whitespace-normal"
-                      key={q}
-                      type="button"
-                      onClick={() => send(q)}
-                    >
-                      {q}
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {messages.map((m) => (
-            <article key={m.id} className={m.mine ? "mine" : ""}>
-              <span className="sr-only">{m.mine ? "You" : "Copilot"}</span>
-              {m.mine ? <p>{m.text}</p> : <RichText text={m.text} />}
-              {!!m.tools.length && (
-                <small>Looked up: {m.tools.map(toolLabel).join(", ")}</small>
-              )}
-            </article>
-          ))}
-          {ask.isPending && (
-            <>
-              <article className="mine">
-                <p>{ask.variables}</p>
-              </article>
-              <article className="thinking">
-                Looking through your data. This can take up to a minute.
-              </article>
-            </>
-          )}
-          <div ref={end} />
-        </div>
-        <form onSubmit={submit}>
-          {ask.error && <Problem error={ask.error} />}
-          {offline && (
-            <output className="notice">
-              {missing
-                ? "This server doesn’t include the copilot yet."
-                : "The copilot isn’t connected to an AI model yet. Ask your administrator to set one up."}
-            </output>
-          )}
-          <div className="composer">
-            <Textarea
-              className="max-h-40 min-h-10 border-0 py-2 shadow-none focus-visible:ring-0"
-              ref={input}
-              aria-label="Your question"
-              placeholder="Ask a question…"
-              rows={1}
-              maxLength={2000}
-              value={draft}
-              disabled={!!offline}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKey}
-            />
-            <Button
-              size="icon"
-              type="submit"
-              aria-label="Send"
-              disabled={!!offline || ask.isPending || !draft.trim()}
-            >
-              <SendHorizontal />
-            </Button>
-          </div>
-        </form>
-      </section>
     </div>
   );
 }

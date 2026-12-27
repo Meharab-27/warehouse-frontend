@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "tsc --module node16 --target es2022 --skipLibCheck --strict --outDir .next/test src/lib/validate.ts && node --test tests/*.test.mjs",
+    "test": "tsc --module node16 --target es2022 --skipLibCheck --strict --outDir .next/test src/lib/validate.ts src/lib/bn.ts src/lib/apiClient.ts src/lib/tasks.ts src/lib/picking.ts src/lib/bins.ts src/lib/evidence.ts src/lib/offline.ts && node --test tests/*.test.mjs",
     "lint": "biome check",
     "format": "biome format --write"
   },
@@ -15,6 +15,7 @@
     "@fontsource-variable/google-sans-flex": "^5.3.5",
     "@tanstack/react-form": "^1.33.6",
     "@tanstack/react-query": "^5.108.9",
+    "@zxing/library": "^0.23.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "cn": "^0.5.2",

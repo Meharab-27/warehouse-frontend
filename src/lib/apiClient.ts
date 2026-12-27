@@ -182,6 +182,46 @@ export async function api<T>(
   if (!payload.success) throw normalizeError(res.status, payload);
   return payload;
 }
+/** One event from a streamed reply. */
+export type StreamEvent = { event: string; data: Record<string, unknown> };
+/** Splits a server-sent stream into events, whatever way it was cut up. */
+export function eventReader(emit: (e: StreamEvent) => void) {
+  let rest = "";
+  return (chunk: string) => {
+    rest += chunk.replace(/\r/g, "");
+    const blocks = rest.split("\n\n");
+    rest = blocks.pop() ?? "";
+    for (const block of blocks) {
+      let event = "message",
+        data = "";
+      for (const line of block.split("\n"))
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
+      if (data) emit({ event, data: JSON.parse(data) });
+    }
+  };
+}
+/** Sends a request and hands over each event of the reply as it arrives. */
+export async function stream(
+  path: string,
+  options: Options,
+  emit: (e: StreamEvent) => void,
+) {
+  const response = await request(path, { method: "POST", ...options });
+  const reader = response.body
+    ?.pipeThrough(new TextDecoderStream())
+    .getReader();
+  if (!reader)
+    throw new ApiError(502, "The service sent an unreadable response.");
+  const read = eventReader(emit);
+  try {
+    for (let part = await reader.read(); !part.done; part = await reader.read())
+      read(part.value);
+  } catch (e) {
+    if (options.signal?.aborted || e instanceof ApiError) throw e;
+    throw new ApiError(0, "The connection dropped before the answer finished.");
+  }
+}
 export async function download(path: string, name: string, params?: Params) {
   const response = await request(path, { params });
   const blob = await response.blob();

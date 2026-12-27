@@ -42,7 +42,9 @@ import {
   lookup,
   qty,
 } from "@/lib/forms";
+import { t } from "@/lib/i18n";
 import { useOrderRooms } from "@/lib/realtime";
+import { BulkBar, bulkActions } from "./bulk";
 import { FormDialog, Input, useOptions } from "./forms";
 import { NotificationList, RecordDetails } from "./records";
 import {
@@ -118,10 +120,11 @@ function filters(
     else if (key === "days")
       fields.push(qty("days", config.name === "Expiry" ? 0 : 1, 3650));
     else if (key === "from" || key === "to") fields.push({ key, kind: "date" });
-    else if (["status", "type"].includes(key))
+    else if (["status", "type", "entity"].includes(key))
       fields.push(choice(key, config.states || ""));
     else if (key === "method") fields.push(choice(key, `${methods} STRIPE`));
     else if (key === "role") fields.push(choice(key, roles));
+    else if (key === "userId") fields.push(lookup(key, "/users"));
     else if (key === "driverId")
       fields.push(lookup(key, "/users", { role: driver }));
     else if (key.endsWith("Id")) {
@@ -167,8 +170,8 @@ function Barcode() {
         <ScanBarcode />
         <TextInput
           required
-          placeholder="Scan or type barcode"
-          aria-label="Barcode"
+          placeholder={t("Scan or type barcode")}
+          aria-label={t("Barcode")}
           maxLength={100}
           value={code}
           onChange={(e) => setCode(e.target.value)}
@@ -179,7 +182,7 @@ function Barcode() {
         type="submit"
         disabled={find.isPending || !code.trim()}
       >
-        Look up
+        {t("Look up")}
       </Button>
       {find.error && <Problem error={find.error} />}
     </form>
@@ -257,6 +260,9 @@ export function Listing({
     socket,
     roomKey ? records.map((r) => str(r, roomKey)).join(",") : "",
   );
+  const [chosen, setChosen] = useState(new Set<string>());
+  const bulk =
+    !report && records.some((r) => bulkActions(section, user, [r]).length > 0);
   const total = result.data?.meta?.totalPages;
   useEffect(() => {
     // The last page can disappear when its records change or are removed.
@@ -284,6 +290,8 @@ export function Listing({
   const create = report ? undefined : editor(section, user, wh);
   const active = records.find((r) => r.id && r.id === selected?.id) ?? selected;
   const fields = filters(config, user.role, wh, draft);
+  // The API can't search these by word.
+  const plain = ["notifications", "audit"].includes(section);
   const invalidRange = !!(draft.from && draft.to && draft.from > draft.to);
   function apply(e: FormEvent) {
     e.preventDefault();
@@ -296,17 +304,23 @@ export function Listing({
       <Header
         name={
           section === "shipments" && user.role === driver
-            ? "My deliveries"
+            ? t("My deliveries")
             : pages[section].name
         }
         subtitle={
           section === "forecasts"
-            ? "Average sales over the last three complete months. Suggested purchases account for safety stock, availability and incoming goods."
+            ? t(
+                "Expected sales over the next 30 days, from the last 31 weeks. Suggested orders also cover delivery time, safety stock and goods on the way.",
+              )
             : section === "inventory"
-              ? "Inspect stock by product, location and batch."
+              ? t("Inspect stock by product, location and batch.")
               : section === "grns"
-                ? "Receive purchase orders, review discrepancies and put away accepted stock."
-                : undefined
+                ? t(
+                    "Receive purchase orders, review discrepancies and put away accepted stock.",
+                  )
+                : section === "audit"
+                  ? t("Every change people made, newest first.")
+                  : undefined
         }
       >
         {report &&
@@ -317,7 +331,7 @@ export function Listing({
               params={{ ...applied, format }}
               name={`${report}.${format}`}
             >
-              {format === "xlsx" ? "Excel" : "PDF"}
+              {format === "xlsx" ? t("Excel") : "PDF"}
             </DownloadButton>
           ))}
         {section === "products" && stock.includes(user.role) && (
@@ -327,19 +341,19 @@ export function Listing({
             onClick={() => setScan(!scan)}
           >
             <ScanBarcode />
-            Barcode
+            {t("Barcode")}
           </Button>
         )}
         {section === "grns" && handling.includes(user.role) && (
           <Button type="button" onClick={() => setReceive(true)}>
             <Plus />
-            Receive goods
+            {t("Receive goods")}
           </Button>
         )}
         {create && (
           <Button type="button" onClick={() => setAction(create)}>
             <Plus />
-            {create.name}
+            {t(create.name)}
           </Button>
         )}
       </Header>
@@ -364,14 +378,14 @@ export function Listing({
                 href={`/reports/${key}`}
                 aria-current={report === key ? "page" : undefined}
               >
-                {r.name}
+                {t(r.name)}
               </Link>
             ))}
         </div>
       )}
       {location && !wh ? (
         <section className="panel pad">
-          <h2>Select a warehouse to view locations</h2>
+          <h2>{t("Select a warehouse to view locations")}</h2>
           <div className="actions">
             {places.map((r) => (
               <Button
@@ -388,13 +402,15 @@ export function Listing({
       ) : (
         <section className="panel" aria-busy={result.isFetching}>
           <form className="toolbar" onSubmit={apply}>
-            {section !== "notifications" && (
+            {!plain && (
               <label className="inputIcon">
                 <Search />
                 <TextInput
                   type="search"
-                  aria-label="Search"
-                  placeholder={`Search ${config.name.toLowerCase()}`}
+                  aria-label={t("Search")}
+                  placeholder={t("Search {name}", {
+                    name: t(config.name).toLowerCase(),
+                  })}
                   value={String(draft.searchTerm || "")}
                   onChange={(e) =>
                     setDraft({ ...draft, searchTerm: e.target.value })
@@ -409,23 +425,23 @@ export function Listing({
               onClick={() => setExpanded(!expanded)}
             >
               <SlidersHorizontal />
-              Filters
+              {t("Filters")}
               {filtering ? ` · ${filtering}` : ""}
             </Button>
             <Button
               variant="outline"
               type="submit"
-              hidden={section === "notifications" && !expanded}
+              hidden={plain && !expanded}
               disabled={invalidRange}
             >
-              {expanded ? "Apply" : "Search"}
+              {expanded ? t("Apply") : t("Search")}
             </Button>
             <Button
               variant="ghost"
               size="icon"
               type="button"
-              title="Refresh"
-              aria-label="Refresh"
+              title={t("Refresh")}
+              aria-label={t("Refresh")}
               disabled={result.isFetching}
               onClick={() => result.refetch()}
             >
@@ -441,7 +457,7 @@ export function Listing({
                   setPage(1);
                 }}
               >
-                Reset
+                {t("Reset")}
               </Button>
             )}
             {expanded && (
@@ -464,7 +480,9 @@ export function Listing({
               </div>
             )}
             {invalidRange && (
-              <p role="alert">Choose an end date on or after the start date.</p>
+              <p role="alert">
+                {t("Choose an end date on or after the start date.")}
+              </p>
             )}
           </form>
           {result.error ? (
@@ -478,7 +496,14 @@ export function Listing({
               {result.data?.chart && (
                 <ReportChart
                   chart={result.data.chart}
-                  title={`${config.name} chart`}
+                  title={t("{name} chart", { name: t(config.name) })}
+                />
+              )}
+              {bulk && chosen.size > 0 && (
+                <BulkBar
+                  section={section}
+                  records={records.filter((r) => chosen.has(str(r, "id")))}
+                  done={(left) => setChosen(new Set(left))}
                 />
               )}
               {sort && <SortSelect sort={sort} />}
@@ -488,11 +513,28 @@ export function Listing({
                 sort={sort}
                 empty={
                   narrowed
-                    ? "Nothing matches. Try a different search or reset the filters."
-                    : `No ${config.name.toLowerCase()} yet`
+                    ? t(
+                        "Nothing matches. Try a different search or reset the filters.",
+                      )
+                    : t("No {name} yet", {
+                        name: t(config.name).toLowerCase(),
+                      })
                 }
                 href={config.detail ? (r) => `/${section}/${r.id}` : undefined}
-                open={!config.detail ? (r) => setSelected(r) : undefined}
+                open={
+                  !config.detail && section !== "audit"
+                    ? (r) => setSelected(r)
+                    : undefined
+                }
+                select={
+                  bulk
+                    ? {
+                        chosen,
+                        can: (r) => bulkActions(section, user, [r]).length > 0,
+                        change: setChosen,
+                      }
+                    : undefined
+                }
               />
             </>
           )}
@@ -502,6 +544,7 @@ export function Listing({
               change={(n, l) => {
                 setPage(n);
                 setLimit(l);
+                setChosen(new Set());
               }}
             />
           )}
@@ -553,7 +596,7 @@ function ReceiptPicker({
     canView(user, "purchase-orders", r),
   );
   return (
-    <Dialog name="Choose a purchase order" close={close}>
+    <Dialog name={t("Choose a purchase order")} close={close}>
       <div className="pad overflow-x-auto">
         {sent.error && (
           <Problem error={sent.error} retry={() => sent.refetch()} />
@@ -573,7 +616,10 @@ function ReceiptPicker({
                 (a) => a.lines === "grn",
               );
               if (receive)
-                select({ ...receive, name: `Receive ${r.poNumber}` });
+                select({
+                  ...receive,
+                  name: t("Receive {ref}", { ref: str(r, "poNumber") }),
+                });
             }}
           />
         )}

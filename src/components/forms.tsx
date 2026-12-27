@@ -31,6 +31,8 @@ import {
   initialLines,
   lineFields,
 } from "@/lib/forms";
+import { count, t } from "@/lib/i18n";
+import { canQueue, sendOrQueue } from "@/lib/offline";
 import { FieldError, payload } from "@/lib/validate";
 import { Picker } from "./picker";
 import { Details, Dialog, Problem, useData, useWorkspace } from "./shared";
@@ -98,7 +100,7 @@ export function Input({
 }: InputProps) {
   const options = useOptions(f.path || "", f.params, !f.disabled);
   const text = String(value ?? "");
-  const name = f.label || title(f.key);
+  const name = f.label ? t(f.label) : title(f.key);
   const inputId = useId();
   const hintId = `${inputId}-hint`,
     errorId = `${inputId}-error`;
@@ -117,7 +119,7 @@ export function Input({
   const choices = new Map<string, { name: string; r?: Row }>();
   for (const val of f.options || [])
     choices.set(val, {
-      name: val === "true" ? "Yes" : val === "false" ? "No" : title(val),
+      name: val === "true" ? t("Yes") : val === "false" ? t("No") : title(val),
     });
   for (const r of list) {
     const id = str(r, f.valueKey || "id");
@@ -146,7 +148,7 @@ export function Input({
     );
   const error = invalid && (
     <small className="fieldError" id={errorId}>
-      {invalid}
+      {t(invalid)}
     </small>
   );
   const problem = options.error && (
@@ -157,8 +159,10 @@ export function Input({
     return (
       <fieldset className="wide choices" disabled={f.disabled}>
         <legend>{name}</legend>
-        {options.isLoading && <small>Loading…</small>}
-        {!options.isLoading && !choices.size && <small>None available</small>}
+        {options.isLoading && <small>{t("Loading…")}</small>}
+        {!options.isLoading && !choices.size && (
+          <small>{t("None available")}</small>
+        )}
         <div>
           {Array.from(choices, ([v, o]) => (
             <label key={v} className="check">
@@ -173,19 +177,19 @@ export function Input({
             </label>
           ))}
         </div>
-        {f.hint && <small>{f.hint}</small>}
+        {f.hint && <small>{t(f.hint)}</small>}
         {error}
         {problem}
       </fieldset>
     );
   }
   const empty = options.isLoading
-    ? "Loading…"
+    ? t("Loading…")
     : filter
-      ? "All"
+      ? t("All")
       : !choices.size
-        ? "No options available"
-        : "Select…";
+        ? t("No options available")
+        : t("Select…");
   return (
     <div
       className={
@@ -216,7 +220,7 @@ export function Input({
           disabled={f.disabled}
           invalid={!!invalid}
           describedBy={describedBy}
-          placeholder={filter ? "All" : "Type to search…"}
+          placeholder={t(filter ? "All" : "Type to search…")}
         />
       ) : f.kind === "select" ? (
         <NativeSelect
@@ -271,7 +275,7 @@ export function Input({
           onChange={(e) => change(e.target.value)}
         />
       )}
-      {f.hint && <small id={hintId}>{f.hint}</small>}
+      {f.hint && <small id={hintId}>{t(f.hint)}</small>}
       {error}
       {problem}
     </div>
@@ -294,10 +298,11 @@ function Availability({
     return <Problem error={result.error} retry={() => result.refetch()} />;
   return (
     <small>
-      Available here ·{" "}
       {result.data
-        ? result.data.reduce((s, r) => s + num(r, "available"), 0)
-        : "Checking…"}
+        ? t("Available here · {n}", {
+            n: result.data.reduce((s, r) => s + num(r, "available"), 0),
+          })
+        : t("Checking stock…")}
     </small>
   );
 }
@@ -354,7 +359,8 @@ export function FormDialog({
     errorRef.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
 
-  const [key] = useState(() => crypto.randomUUID());
+  // The same content keeps its key, so sending it again can't count it twice.
+  const sent = useRef({ id: "", content: "" });
   const putawayGrnId =
     a.lines === "putaway"
       ? a.path.match(/^\/grns\/([^/]+)\/putaway$/)?.[1] || ""
@@ -433,34 +439,58 @@ export function FormDialog({
   };
   const save = useMutation({
     mutationFn: async (body: Row | FormData) => {
+      const content = JSON.stringify(
+        body instanceof FormData
+          ? [...body].map(([k, v]) => [
+              k,
+              typeof v === "string" ? v : [v.name, v.size, v.lastModified],
+            ])
+          : body,
+      );
+      if (sent.current.content !== content)
+        sent.current = { id: crypto.randomUUID(), content };
+      const { id } = sent.current;
       if (
-        /\/(payments|dispatch|proof|reschedule|return|refund)$/.test(a.path) &&
+        /\/(payments|dispatch|proof|reschedule|return|refund|pick-scan)$|^\/shipments\/[^/]+\/status$/.test(
+          a.path,
+        ) &&
         !a.path.startsWith("/transfers/")
       ) {
-        if (body instanceof FormData) body.append("idempotencyKey", key);
-        else body.idempotencyKey = key;
+        if (body instanceof FormData) body.set("idempotencyKey", id);
+        else body.idempotencyKey = id;
       }
-      const res = await api<unknown>(a.path, {
+      if (canQueue(a.path))
+        return sendOrQueue(client, user, {
+          id,
+          name: t(a.name),
+          path: a.path,
+          method: a.method,
+          body,
+        });
+      return api<unknown>(a.path, {
         method: a.method,
         body: a.method === "DELETE" ? undefined : body,
       });
-      return res;
     },
     onSuccess: async (res) => {
-      const feedback = a.success
-        ? { message: a.success(row(res.data)), tone: "success" as const }
-        : emailFeedback(a.path, a.method, res.data, res.message);
+      const queued = "queued" in res && !!res.queued;
+      const feedback = queued
+        ? { message: res.message, tone: "warning" as const }
+        : a.success
+          ? { message: a.success(row(res.data)), tone: "success" as const }
+          : emailFeedback(a.path, a.method, res.data, res.message);
       const checkout = str(row(res.data), "stripeCheckoutUrl");
       if (a.checkout && /^https:\/\//.test(checkout)) {
         window.location.assign(checkout);
         return;
       }
-      await client.invalidateQueries({ queryKey: ["data"] });
+      if (!queued) await client.invalidateQueries({ queryKey: ["data"] });
       if (a.path.startsWith("/users/") || a.path === "/company")
         await client.invalidateQueries({ queryKey: ["session"] });
       if (a.repeat) {
         // Stay open and ready for the next scan.
         setScanned(feedback.message);
+        sent.current = { id: "", content: "" };
         setForm({ ...a.initial });
         setDirty(false);
         return;
@@ -537,15 +567,16 @@ export function FormDialog({
               <Problem error={error} />
             </div>
           )}
-          {a.note && <p className="note">{a.note}</p>}
+          {a.note && <p className="note">{t(a.note)}</p>}
           {putawayGrnId && (
             <section className="putawaySuggestions">
               <div className="panelHead">
                 <div>
-                  <strong>Suggested bins</strong>
+                  <strong>{t("Suggested bins")}</strong>
                   <small>
-                    Ranked by same product and batch, same product, empty bin,
-                    then any bin with free space.
+                    {t(
+                      "Ranked by same product and batch, same product, empty bin, then any bin with free space.",
+                    )}
                   </small>
                 </div>
                 {applicableSuggestions.length > 1 && (
@@ -555,7 +586,7 @@ export function FormDialog({
                     disabled={locked}
                     onClick={() => applySuggestions(applicableSuggestions)}
                   >
-                    Use suggested bins
+                    {t("Use suggested bins")}
                   </Button>
                 )}
               </div>
@@ -565,9 +596,9 @@ export function FormDialog({
                   retry={() => suggestions.refetch()}
                 />
               ) : !suggestions.data ? (
-                <small>Checking bin capacity…</small>
+                <small>{t("Checking bin capacity…")}</small>
               ) : !suggestionItems.length ? (
-                <small>No accepted items are waiting for putaway.</small>
+                <small>{t("No accepted items are waiting for putaway.")}</small>
               ) : (
                 suggestionItems.map((item) => {
                   const grnItemId = str(item, "grnItemId");
@@ -587,7 +618,9 @@ export function FormDialog({
                             {[
                               str(item, "productSku"),
                               str(item, "batchNumber"),
-                              `Accepted ${num(item, "acceptedQuantity")}`,
+                              t("Accepted {n}", {
+                                n: num(item, "acceptedQuantity"),
+                              }),
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -599,7 +632,7 @@ export function FormDialog({
                           disabled={locked || !hasLine || !choices.length}
                           onClick={() => applySuggestions([item])}
                         >
-                          {choices.length > 1 ? "Use split" : "Use bin"}
+                          {choices.length > 1 ? t("Use split") : t("Use bin")}
                         </Button>
                       </div>
                       {choices.length ? (
@@ -612,24 +645,30 @@ export function FormDialog({
                                   title(str(s, "reason"))}
                               </span>
                               <small>
-                                {binSpace(s)} · Suggested{" "}
-                                {num(s, "suggestedQuantity")}
+                                {binSpace(s)} ·{" "}
+                                {t("Suggested {n}", {
+                                  n: num(s, "suggestedQuantity"),
+                                })}
                               </small>
                             </li>
                           ))}
                         </ul>
                       ) : (
                         <p className="dangerText">
-                          No active bin has free space in this warehouse.
+                          {t("No active bin has free space in this warehouse.")}
                         </p>
                       )}
                       {item.canFulfill === false &&
                         num(item, "unallocatedQuantity") > 0 && (
                           <p className="dangerText" role="alert">
-                            Suggested bins fit {Math.max(0, allocated)} of{" "}
-                            {num(item, "acceptedQuantity")}. Add another bin for
-                            the remaining {num(item, "unallocatedQuantity")}{" "}
-                            units.
+                            {t(
+                              "Suggested bins fit {fit} of {total}. Add another bin for the remaining {left}.",
+                              {
+                                fit: Math.max(0, allocated),
+                                total: num(item, "acceptedQuantity"),
+                                left: num(item, "unallocatedQuantity"),
+                              },
+                            )}
                           </p>
                         )}
                     </article>
@@ -656,8 +695,9 @@ export function FormDialog({
           {a.repeat && (
             <p className="inlineRow">
               <ScanBarcode />
-              Scan a product barcode or enter it below. This stays open until
-              you’re done.
+              {t(
+                "Scan a product barcode or enter it below. This stays open until you’re done.",
+              )}
             </p>
           )}
           {scanned && <output className="success">{scanned}</output>}
@@ -675,7 +715,7 @@ export function FormDialog({
             </div>
             {sameWarehouse && (
               <p className="dangerText" role="alert">
-                Source and destination warehouses must be different.
+                {t("Source and destination warehouses must be different.")}
               </p>
             )}
             {a.lines && (
@@ -720,16 +760,26 @@ export function FormDialog({
                       <div className="lineHeading">
                         <strong>
                           {mutable
-                            ? `Line ${i + 1}`
+                            ? t("Line {n}", { n: i + 1 })
                             : str(line, "product.name")}
                         </strong>
                         {!mutable && (
                           <small>
                             {a.lines === "grn"
-                              ? `Remaining ${line.remaining}`
+                              ? t("Remaining {n}", {
+                                  n: String(line.remaining),
+                                })
                               : a.lines === "putaway"
-                                ? `Accepted ${line.acceptedQuantity} · Pending ${line.pendingQuantity ?? line.acceptedQuantity}`
-                                : `Dispatched ${line.quantity}`}{" "}
+                                ? t("Accepted {n} · Pending {left}", {
+                                    n: String(line.acceptedQuantity),
+                                    left: String(
+                                      line.pendingQuantity ??
+                                        line.acceptedQuantity,
+                                    ),
+                                  })
+                                : t("Dispatched {n}", {
+                                    n: String(line.quantity),
+                                  })}{" "}
                             {str(line, "batch.batchNumber") ||
                               str(line, "batchNumber")}
                           </small>
@@ -750,7 +800,7 @@ export function FormDialog({
                               ])
                             }
                           >
-                            Split
+                            {t("Split")}
                           </Button>
                         )}
                         {((mutable &&
@@ -765,7 +815,7 @@ export function FormDialog({
                             variant="ghost"
                             size="icon"
                             type="button"
-                            aria-label="Remove line"
+                            aria-label={t("Remove line")}
                             onClick={() =>
                               setLines(lines.filter((l) => l !== line))
                             }
@@ -809,7 +859,9 @@ export function FormDialog({
                               : ""
                           }
                         >
-                          Available in selected batch · {line.batchAvailable}
+                          {t("Available in selected batch · {n}", {
+                            n: String(line.batchAvailable),
+                          })}
                         </small>
                       )}
                       {(sales || purchase) && !!line.productId && (
@@ -820,7 +872,7 @@ export function FormDialog({
                       )}
                       {line.expiryDate && str(line, "expiryDate") < today() ? (
                         <p className="dangerText">
-                          Expired goods will be recorded as damaged.
+                          {t("Expired goods will be recorded as damaged.")}
                         </p>
                       ) : null}
                     </div>
@@ -844,13 +896,17 @@ export function FormDialog({
                     }
                   >
                     <Plus />
-                    Add line
+                    {t("Add line")}
                   </Button>
                 )}
                 {(purchase || sales) && (
                   <strong className="total">
-                    {totalUnits} {totalUnits === 1 ? "unit" : "units"} · Total{" "}
-                    {money(totals)}
+                    {count(
+                      totalUnits,
+                      "1 unit · Total {total}",
+                      "{n} units · Total {total}",
+                      { total: money(totals) },
+                    )}
                   </strong>
                 )}
               </div>
@@ -860,13 +916,17 @@ export function FormDialog({
             <output className="confirm review">
               <ShieldCheck size={18} aria-hidden="true" />
               <span>
-                Check the details above. Nothing is saved until you confirm.
+                {t(
+                  "Check the details above. Nothing is saved until you confirm.",
+                )}
               </span>
             </output>
           )}
           {!fields.length && !a.lines && !a.note && (
             <p className={a.danger ? "confirm confirmDanger" : "confirm"}>
-              {a.danger ? "This takes effect immediately." : "Ready to go?"}
+              {a.danger
+                ? t("This takes effect immediately.")
+                : t("Ready to go?")}
             </p>
           )}
         </div>
@@ -874,20 +934,20 @@ export function FormDialog({
           {/* Keys stop React turning the clicked button into the submit one. */}
           {leaving ? (
             <Fragment key="leave">
-              <strong role="alert">Discard your changes?</strong>
+              <strong role="alert">{t("Discard your changes?")}</strong>
               <Button
                 variant="outline"
                 type="button"
                 onClick={() => setLeaving(false)}
               >
-                Keep editing
+                {t("Keep editing")}
               </Button>
               <Button
                 variant="destructive"
                 type="button"
                 onClick={() => close()}
               >
-                Discard
+                {t("Discard")}
               </Button>
             </Fragment>
           ) : (
@@ -898,7 +958,7 @@ export function FormDialog({
                 disabled={save.isPending}
                 onClick={() => (review ? setReview(false) : leave())}
               >
-                {review ? "Back to edit" : a.repeat ? "Done" : "Close"}
+                {review ? t("Back to edit") : a.repeat ? t("Done") : t("Close")}
               </Button>
               <Button
                 type="submit"
@@ -906,16 +966,14 @@ export function FormDialog({
                 variant={a.danger ? "destructive" : "default"}
               >
                 {save.isPending
-                  ? a.checkout
-                    ? "Opening Stripe…"
-                    : "Saving…"
+                  ? t(a.checkout ? "Opening Stripe…" : "Saving…")
                   : a.repeat
-                    ? "Record scan"
+                    ? t("Record scan")
                     : checked && !review
-                      ? "Review"
+                      ? t("Review")
                       : a.name.startsWith("Edit ")
-                        ? "Save changes"
-                        : a.name}
+                        ? t("Save changes")
+                        : t(a.name)}
               </Button>
             </Fragment>
           )}

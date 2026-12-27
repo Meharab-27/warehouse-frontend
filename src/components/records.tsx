@@ -8,6 +8,7 @@ import {
   KeyRound,
   Plus,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -32,13 +33,16 @@ import {
   type Row,
   row,
   rows,
+  staff,
   str,
   title,
 } from "@/lib/domain";
 import { type Action, actions, editor } from "@/lib/forms";
+import { count, t } from "@/lib/i18n";
 import { useOrderRooms } from "@/lib/realtime";
 import { AssignDriverDispatchDialog } from "./dispatch";
 import { FormDialog, useOptions } from "./forms";
+import { Picking, Scanner } from "./picking";
 import {
   AddressList,
   Badge,
@@ -54,7 +58,14 @@ import {
   useData,
   useWorkspace,
 } from "./shared";
+import { Tracking } from "./tracking";
 import { Button, buttonVariants } from "./ui/button";
+import { Skeleton } from "./ui/skeleton";
+
+const SeriesChart = dynamic(() => import("./charts"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-[190px]" />,
+});
 
 const info: Record<string, string> = {
   company: "name address phone email website currency timezone logoUrl",
@@ -89,7 +100,7 @@ const info: Record<string, string> = {
   payments:
     "invoice.invoiceNumber amount currency method status reference paidAt recordedBy.name notes refundedAmount refundedAt failureReason",
   forecasts:
-    "productName productSku warehouseName available incoming safetyStock reorderLevel forecast suggestedOrder windowStart windowEnd",
+    "productName productSku warehouseName available incoming safetyStock reorderLevel leadTimeDays daysOfStock forecast change ramadanEffect confidence typicalError suggestedOrder",
 };
 info.users = info.profile;
 const lineColumns: Record<string, string> = {
@@ -127,7 +138,7 @@ function Timeline({ record: r }: { record: Row }) {
   if (!events.length) return null;
   return (
     <section className="panel pad">
-      <h2>Timeline</h2>
+      <h2>{t("Timeline")}</h2>
       <ol className="timeline">
         {events.map((e: Row) => (
           <li key={str(e, "id") || str(e, "status")}>
@@ -142,33 +153,11 @@ function Timeline({ record: r }: { record: Row }) {
     </section>
   );
 }
-function Picking({ id }: { id: string }) {
-  const query = useData<Row>(`/sales-orders/${id}/picking-list`);
-  if (query.error)
-    return <Problem error={query.error} retry={() => query.refetch()} />;
-  if (!query.data) return <Loading />;
-  const allocations = rows(query.data.data.items).flatMap((i) =>
-    rows(i.allocations).map((a) => ({
-      ...a,
-      product: i.product,
-      remainingToPick: i.remainingToPick,
-    })),
-  );
-  return (
-    <section className="panel">
-      <h2>Picking list</h2>
-      <Table
-        records={allocations}
-        columns="product.name product.barcode location.code batch.batchNumber batch.expiryDate expired quantity remainingToPick"
-      />
-    </section>
-  );
-}
 function Payments({ id }: { id: string }) {
   const query = useData(`/invoices/${id}/payments`);
   return (
     <section className="panel">
-      <h2>Payment history</h2>
+      <h2>{t("Payment history")}</h2>
       {query.error ? (
         <Problem error={query.error} retry={() => query.refetch()} />
       ) : query.data ? (
@@ -212,8 +201,12 @@ function StockFlowQuantities({ record: r }: { record: Row }) {
   if (!incoming.isEnabled && !transit.isEnabled) return null;
   return (
     <section className="panel pad">
-      <h2>Inbound to {str(r, "warehouse.name")}</h2>
-      <small>All bins and batches of {str(r, "product.name")}</small>
+      <h2>{t("Inbound to {place}", { place: str(r, "warehouse.name") })}</h2>
+      <small>
+        {t("All bins and batches of {product}", {
+          product: str(r, "product.name"),
+        })}
+      </small>
       {incoming.error && (
         <Problem error={incoming.error} retry={() => incoming.refetch()} />
       )}
@@ -225,6 +218,36 @@ function StockFlowQuantities({ record: r }: { record: Row }) {
       ) : (
         <Details record={totals} fields="incoming inTransit" />
       )}
+    </section>
+  );
+}
+const methods: Record<string, string> = {
+  average: "Based on average weekly sales.",
+  trend: "Based on weekly sales, which are rising or falling.",
+  seasonal: "Based on weekly sales and the same season last year.",
+  occasional:
+    "This product sells now and then, so the number is a rough guide.",
+};
+/** The sales behind a forecast. */
+function SalesWeeks({ forecast: r }: { forecast: Row }) {
+  const weeks = Array.isArray(r.recentWeeks) ? r.recentWeeks.map(Number) : [];
+  if (weeks.length < 2) return null;
+  const end = Date.parse(str(r, "windowEnd"));
+  return (
+    <section className="panel pad">
+      <h2>{t("Units sold each week")}</h2>
+      {methods[str(r, "method")] && <p>{t(methods[str(r, "method")])}</p>}
+      <SeriesChart
+        name={t("Units sold each week")}
+        unit="units"
+        points={weeks.map((value, i) => ({
+          label: new Date(end - (weeks.length - i) * 7 * 86400000 + 86400000)
+            .toISOString()
+            .slice(0, 10),
+          value,
+        }))}
+        height={190}
+      />
     </section>
   );
 }
@@ -241,7 +264,7 @@ function ProductLinks({ product }: { product: Row }) {
   );
   return (
     <section className="panel">
-      <h2>Supplier pricing</h2>
+      <h2>{t("Supplier pricing")}</h2>
       {suppliers.isLoading ? (
         <Loading />
       ) : (
@@ -267,14 +290,14 @@ export function RecordPage({
     <>
       <Link href={`/${section}`} className="back">
         <ArrowLeft />
-        {pages[section].name}
+        {t(pages[section].name)}
       </Link>
       {data.error ? (
         <Problem error={data.error} retry={() => data.refetch()} />
       ) : !record ? (
         <Loading />
       ) : record.id !== id || !canView(user, section, record) ? (
-        <Empty>Access restricted</Empty>
+        <Empty>{t("Access restricted")}</Empty>
       ) : (
         <RecordDetails section={section} record={record} socket={socket} />
       )}
@@ -291,7 +314,9 @@ export function RecordDetails({
   const { user } = useWorkspace();
   const [action, setAction] = useState<Action>();
   const [dispatchOpen, setDispatchOpen] = useState(false);
-  const returned = useSearchParams().get("payment");
+  const params = useSearchParams();
+  const returned = params.get("payment");
+  const [picking, setPicking] = useState(params.get("pick") === "1");
   const payable =
     section === "invoices" &&
     user.role === customer &&
@@ -370,7 +395,7 @@ export function RecordDetails({
             href="/change-password"
           >
             <KeyRound />
-            Change password
+            {t("Change password")}
           </Link>
         )}
         {section === "invoices" && (
@@ -378,7 +403,7 @@ export function RecordDetails({
             path={`/invoices/${id}/pdf`}
             name={`${str(r, "invoiceNumber")}.pdf`}
           >
-            Invoice PDF
+            {t("Invoice PDF")}
           </DownloadButton>
         )}
         {section === "shipments" && !!str(r, "challanNumber") && (
@@ -386,12 +411,12 @@ export function RecordDetails({
             path={`/shipments/${id}/challan`}
             name={`${str(r, "challanNumber")}.pdf`}
           >
-            Challan PDF
+            {t("Challan PDF")}
           </DownloadButton>
         )}
         {showDispatch && (
           <Button type="button" onClick={() => setDispatchOpen(true)}>
-            Assign driver and dispatch
+            {t("Assign driver and dispatch")}
           </Button>
         )}
         {options.map((a, i) => (
@@ -399,35 +424,44 @@ export function RecordDetails({
             key={a.name}
             type="button"
             variant={
-              a.danger ? "caution" : !i && !showDispatch ? "default" : "outline"
+              a.danger
+                ? "caution"
+                : !i && !showDispatch && a.name !== "Pick by product"
+                  ? "default"
+                  : "outline"
             }
             onClick={() => setAction(a)}
           >
-            {a.name}
+            {t(a.name)}
           </Button>
         ))}
       </Header>
       {section === "invoices" && returned === "success" && (
         <output className="notice info">
           {r.status === "PAID"
-            ? "Thank you. This invoice is paid."
-            : "Thank you. Your payment is being confirmed and will show here shortly."}
+            ? t("Thank you. This invoice is paid.")
+            : t(
+                "Thank you. Your payment is being confirmed and will show here shortly.",
+              )}
         </output>
       )}
       {section === "invoices" && returned === "cancelled" && (
         <output className="notice">
-          Payment cancelled. You haven’t been charged.
+          {t("Payment cancelled. You haven’t been charged.")}
         </output>
       )}
       {payable && stripe.data?.data.configured === false && (
         <output className="notice">
-          Online payment isn’t available right now. Contact sales to arrange a
-          bank transfer or cash payment.
+          {t(
+            "Online payment isn’t available right now. Contact sales to arrange a bank transfer or cash payment.",
+          )}
         </output>
       )}
       {r.refundRequired === true && (
         <div className="problem">
-          This invoice requires a manual refund. Review the payment history.
+          {t(
+            "This invoice requires a manual refund. Review the payment history.",
+          )}
         </div>
       )}
       {purchase &&
@@ -435,26 +469,35 @@ export function RecordDetails({
         r.status === "DRAFT" &&
         isPoCreator(user, r) && (
           <output className="notice">
-            Another Purchase Manager or Admin must approve this purchase order.
-            Self-approval is not allowed.
+            {t(
+              "Another Purchase Manager or Admin must approve this purchase order. Self-approval is not allowed.",
+            )}
           </output>
         )}
       {section === "grns" &&
         r.putawayStatus === "PENDING" &&
         num(r, "pendingPutawayQuantity") > 0 && (
           <output className="notice">
-            {num(r, "pendingPutawayQuantity")} accepted unit
-            {num(r, "pendingPutawayQuantity") === 1 ? "" : "s"} awaiting bin
-            putaway.{" "}
+            {count(
+              num(r, "pendingPutawayQuantity"),
+              "1 accepted unit is waiting for a bin.",
+              "{n} accepted units are waiting for a bin.",
+            )}{" "}
             {r.requiresReview && r.status !== "REVIEWED"
-              ? "A Warehouse Manager must review this receipt before putaway."
-              : "Stock will be posted to inventory after putaway is completed."}
+              ? t(
+                  "A Warehouse Manager must review this receipt before putaway.",
+                )
+              : t(
+                  "Stock will be posted to inventory after putaway is completed.",
+                )}
           </output>
         )}
+      {section === "shipments" && <Tracking shipment={r} />}
+      {section === "forecasts" && <SalesWeeks forecast={r} />}
       <section className="panel pad">
         <div className="sectionTitle">
           {image && <Photo src={image} alt={label(r)} />}
-          <h2>Details</h2>
+          <h2>{t("Details")}</h2>
           {state !== undefined && <Badge value={state} />}
         </div>
         <Details
@@ -469,7 +512,7 @@ export function RecordDetails({
         {["users", "profile"].includes(section) &&
           rows(r.warehouses).length > 0 && (
             <p>
-              Assigned warehouses ·{" "}
+              {t("Assigned warehouses")} ·{" "}
               {rows(r.warehouses)
                 .map((w) => str(w, "warehouse.name"))
                 .join(", ")}
@@ -477,19 +520,21 @@ export function RecordDetails({
           )}
         {["warehouses", "users"].includes(section) && role === admin && (
           <p>
-            Assignment ID · <code>{id}</code>
+            {t("Assignment ID")} · <code>{id}</code>
           </p>
         )}
         {section === "inventory" && !!r.batchId && (
           <p>
-            Batch ID · <code>{str(r, "batchId")}</code>
+            {t("Batch ID")} · <code>{str(r, "batchId")}</code>
           </p>
         )}
         {section === "products" && role === customer && (
-          <p>Stock availability is checked when sales confirms your order.</p>
+          <p>
+            {t("Stock availability is checked when sales confirms your order.")}
+          </p>
         )}
         {order && r.status === "PENDING" && (
-          <p>Pending orders do not reserve stock.</p>
+          <p>{t("Pending orders do not reserve stock.")}</p>
         )}
         {section === "shipments" && (
           <DeliveryAddresses id={orderId} shipment={r} />
@@ -499,13 +544,13 @@ export function RecordDetails({
             .filter(([key, v]) => !!v && allowed(key, role))
             .map(([key, v]) => (
               <Link key={key} className="textLink" href={`/${key}/${v}`}>
-                {pages[key].name}
+                {t(pages[key].name)}
                 <ArrowUpRight />
               </Link>
             ))}
           {section === "warehouses" && (
             <Link href={`/locations?warehouseId=${id}`} className="textLink">
-              View locations
+              {t("View locations")}
               <ArrowUpRight />
             </Link>
           )}
@@ -515,10 +560,10 @@ export function RecordDetails({
                 className="textLink"
                 href={`/sales-orders?customerId=${id}`}
               >
-                Order history
+                {t("Order history")}
               </Link>
               <Link className="textLink" href={`/invoices?customerId=${id}`}>
-                Invoices
+                {t("Invoices")}
               </Link>
             </>
           )}
@@ -527,12 +572,12 @@ export function RecordDetails({
               className="textLink"
               href={`/purchase-orders?supplierId=${id}`}
             >
-              Purchase history
+              {t("Purchase history")}
             </Link>
           )}
           {section === "products" && role !== customer && (
             <Link className="textLink" href={`/inventory?productId=${id}`}>
-              View inventory
+              {t("View inventory")}
             </Link>
           )}
         </div>
@@ -540,7 +585,7 @@ export function RecordDetails({
       {section === "inventory" && <StockFlowQuantities record={r} />}
       {section === "products" && role !== customer && (
         <section className="panel">
-          <h2>Reorder levels</h2>
+          <h2>{t("Reorder levels")}</h2>
           <Table
             records={rows(r.reorderLevels).filter((w) =>
               assigned(user, w.warehouseId),
@@ -552,26 +597,34 @@ export function RecordDetails({
       {section === "products" && buying.includes(role) && (
         <ProductLinks product={r} />
       )}
+      {order &&
+        handling.includes(role) &&
+        ["CONFIRMED", "PICKING"].includes(str(r, "status")) && (
+          <Picking order={r} start={() => setPicking(true)} />
+        )}
       {lineColumns[section] && (
         <section className="panel">
           <h2>
-            Items{" "}
-            {(purchase || order) &&
-              " · " +
-                items.reduce((s, i) => s + num(i, "quantity"), 0) +
-                " units"}
+            {purchase || order
+              ? count(
+                  items.reduce((s, i) => s + num(i, "quantity"), 0),
+                  "Items, 1 unit",
+                  "Items, {n} units",
+                )
+              : t("Items")}
           </h2>
           <Table records={items} columns={lineColumns[section]} />
         </section>
       )}
       {order &&
-        handling.includes(role) &&
+        picking &&
+        role === staff &&
         ["CONFIRMED", "PICKING"].includes(str(r, "status")) && (
-          <Picking id={id} />
+          <Scanner order={r} close={() => setPicking(false)} />
         )}
       {purchase && role !== "SUPPLIER" && (
         <section className="panel">
-          <h2>Goods receipts</h2>
+          <h2>{t("Goods receipts")}</h2>
           <Table
             records={rows(r.grns)}
             columns="grnNumber createdAt status requiresReview"
@@ -582,7 +635,7 @@ export function RecordDetails({
       {section === "suppliers" && (
         <>
           <section className="panel">
-            <h2>Product pricing</h2>
+            <h2>{t("Product pricing")}</h2>
             <Table
               records={rows(r.products)}
               columns="product.name unitPrice leadTimeDays isActive"
@@ -590,7 +643,7 @@ export function RecordDetails({
             />
           </section>
           <section className="panel">
-            <h2>Recent orders and ratings</h2>
+            <h2>{t("Recent orders and ratings")}</h2>
             <Table
               records={rows(r.recentPurchaseOrders)}
               columns="poNumber createdAt totalAmount status supplierRating"
@@ -601,12 +654,12 @@ export function RecordDetails({
       )}
       {section === "grns" && Array.isArray(r.photos) && r.photos.length > 0 && (
         <section className="panel pad">
-          <h2>Receiving photos</h2>
+          <h2>{t("Receiving photos")}</h2>
           {r.photos
             .filter((s) => typeof s === "string" && /^https?:\/\//.test(s))
             .map((s) => (
               <a key={s} href={s} target="_blank" rel="noreferrer">
-                <Photo src={s} alt="Damage" />
+                <Photo src={s} alt={t("Damage")} />
               </a>
             ))}
         </section>
@@ -644,11 +697,11 @@ export function Account({ section }: { section: string }) {
   if (company.error instanceof ApiError && company.error.status === 404) {
     const create = editor(section, user, "");
     return (
-      <Header name="Company">
+      <Header name={t("Company")}>
         {create && (
           <Button type="button" onClick={() => setSetup(true)}>
             <Plus />
-            Set up company
+            {t("Set up company")}
           </Button>
         )}
         {create && setup && (
@@ -692,13 +745,13 @@ export function NotificationList({
           disabled={update.isPending}
         >
           <CheckCheck />
-          Mark all as read
+          {t("Mark all as read")}
         </Button>
       )}
       {update.error && <Problem error={update.error} />}
       {!records.length && (
         <Empty>
-          {compact ? "You’re all caught up" : "No notifications found"}
+          {compact ? t("You’re all caught up") : t("No notifications found")}
         </Empty>
       )}
       {records.map((r) => {
@@ -714,7 +767,7 @@ export function NotificationList({
               </small>
               {href && (
                 <Link className="textLink" href={href}>
-                  View record <ArrowUpRight />
+                  {t("View record")} <ArrowUpRight />
                 </Link>
               )}
             </div>
@@ -723,7 +776,7 @@ export function NotificationList({
                 variant="ghost"
                 size="icon"
                 type="button"
-                aria-label="Mark as read"
+                aria-label={t("Mark as read")}
                 disabled={update.isPending}
                 onClick={() => update.mutate(`${r.id}/read`)}
               >
@@ -763,15 +816,16 @@ function DeliveryAddresses({ id, shipment }: { id: string; shipment: Row }) {
   if (!addresses.length)
     return (
       <p>
-        Use the customer contact details to confirm delivery. No delivery
-        address is included with this shipment.
+        {t(
+          "Use the customer contact details to confirm delivery. No delivery address is included with this shipment.",
+        )}
       </p>
     );
   if (addresses.length === 1)
     return (
       <dl className="facts">
         <div>
-          <dt>Customer delivery address</dt>
+          <dt>{t("Customer delivery address")}</dt>
           <dd>
             <AddressList addresses={addresses} />
           </dd>
@@ -782,14 +836,14 @@ function DeliveryAddresses({ id, shipment }: { id: string; shipment: Row }) {
     <div className="stack">
       <dl className="facts">
         <div>
-          <dt>Customer delivery addresses</dt>
+          <dt>{t("Customer delivery addresses")}</dt>
           <dd>
             <AddressList addresses={addresses} />
           </dd>
         </div>
       </dl>
       <output className="notice">
-        Confirm the exact delivery destination with the customer.
+        {t("Confirm the exact delivery destination with the customer.")}
       </output>
     </div>
   );

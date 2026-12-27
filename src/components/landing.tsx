@@ -19,6 +19,13 @@ import { LanguageSwitch } from "./language";
 import LocationMap from "./location-map-loader";
 import { Scene, type Story } from "./scene";
 import { Brand } from "./shared";
+import {
+  StockFlowAlertsAndReports,
+  StockFlowFaq,
+  StockFlowForecastAndBins,
+  StockFlowInventorySimulator,
+  StockFlowMetricsStrip,
+} from "./stockflow-additions";
 import { Badge } from "./ui/badge";
 import { buttonVariants } from "./ui/button";
 import {
@@ -553,6 +560,11 @@ export default function Landing() {
           </Link>
         </section>
       </main>
+      <StockFlowMetricsStrip />
+      <StockFlowInventorySimulator />
+      <StockFlowForecastAndBins />
+      <StockFlowAlertsAndReports />
+      <StockFlowFaq />
       <Footer />
     </div>
   );

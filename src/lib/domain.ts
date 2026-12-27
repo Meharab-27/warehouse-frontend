@@ -81,7 +81,14 @@ export const balance = (r: Row) =>
         Math.round(num(r, "totalAmount") * 100) -
           Math.round(num(r, "paidAmount") * 100),
       ) / 100;
-export const today = () => new Date().toISOString().slice(0, 10);
+/** StockFlow shows every time in Dhaka time (UTC+6, no daylight saving). */
+export const timeZone = "Asia/Dhaka";
+/** Today's date in Dhaka as YYYY-MM-DD. */
+export const today = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+/** A `datetime-local` value ("YYYY-MM-DDTHH:mm"), read as Dhaka time. */
+export const dhakaDateTime = (local: string) =>
+  new Date(`${local.length === 16 ? `${local}:00` : local}+06:00`);
 export const title = (key: string) => {
   const words = key
     .replace(/Id$/, "")

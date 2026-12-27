@@ -162,6 +162,8 @@ const phone: Field = {
 };
 const active = check("isActive");
 const warehouses = lookup("warehouseId", "/warehouses", { isActive: true });
+/** Every active warehouse by name, including ones outside your assignment. */
+const allWarehouses = lookup("warehouseId", "/warehouses/options");
 const bin = (warehouse: unknown) => ({
   ...lookup("locationId", `/warehouses/${warehouse}/locations`, {
     type: "BIN",
@@ -420,26 +422,16 @@ export function editor(
         (!edit || r.status === "PENDING")
       )
         return create("sales order", [], {
-          fields: (v) => [
+          fields: () => [
             ...(!edit && role !== customer
               ? [lookup("customerId", "/customers", { isActive: true })]
               : []),
             ...(role === customer
               ? [
                   {
-                    ...warehouses,
-                    path: undefined,
-                    choices: rows(v._warehouses),
-                    required: false,
+                    ...allWarehouses,
                     label: "Fulfillment warehouse",
-                  },
-                  {
-                    key: "warehouseCode",
-                    kind: "uuid" as const,
-                    label: "Warehouse ID",
-                    hint: "Use an ID supplied by sales if your warehouse isn’t listed.",
-                    required: !v.warehouseId,
-                    disabled: !!v.warehouseId,
+                    hint: "The warehouse your order ships from.",
                   },
                 ]
               : [warehouses]),
@@ -457,13 +449,10 @@ export function editor(
           "transfer",
           [
             { ...warehouses, key: "sourceWarehouseId" },
-            { ...warehouses, key: "destinationWarehouseId", required: false },
             {
-              key: "destinationCode",
-              kind: "uuid",
-              required: false,
-              label: "Other destination ID",
-              hint: "For a destination outside your assigned list, request its ID from your administrator.",
+              ...allWarehouses,
+              key: "destinationWarehouseId",
+              label: "Destination warehouse",
             },
             { ...notes, label: "Transfer reason", required: true },
           ],

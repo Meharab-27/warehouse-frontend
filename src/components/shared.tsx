@@ -36,6 +36,7 @@ import {
   type Row,
   row,
   str,
+  timeZone,
   title,
   type User,
   uuid,
@@ -545,7 +546,7 @@ export function renderValue(r: Row, key: string): ReactNode {
       year: "numeric",
       ...(isDate
         ? { timeZone: "UTC" }
-        : { hour: "2-digit", minute: "2-digit" }),
+        : { hour: "2-digit", minute: "2-digit", timeZone }),
     });
   }
   if (

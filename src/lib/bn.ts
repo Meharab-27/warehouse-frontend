@@ -1196,6 +1196,8 @@ const forms: Record<string, string> = {
     "{field}-এর সঠিক তারিখ দিন (YYYY-MM-DD)।",
   "Choose today or a future date.": "আজকের বা পরের কোনো তারিখ বাছুন।",
   "Choose a future date and time.": "সামনের কোনো তারিখ ও সময় বাছুন।",
+  "Enter a valid date for {field}.": "{field}-এর সঠিক তারিখ দিন।",
+  "The warehouse your order ships from.": "যে গুদাম থেকে আপনার অর্ডার পাঠানো হবে।",
   "Shorten {field} to {n} characters.": "{field} {n} অক্ষরের মধ্যে লিখুন।",
   "Select a valid {field}.": "সঠিক {field} বাছুন।",
   "Stock change must be nonzero.": "স্টকের পরিবর্তন শূন্য হতে পারে না।",

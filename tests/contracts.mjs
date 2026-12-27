@@ -71,8 +71,7 @@ function fill(fields, record) {
   for (const f of fields) {
     if (f.disabled) continue;
     const k = f.key;
-    if (k === "destinationCode" || k === "warehouseCode" || k === "batchId")
-      continue;
+    if (k === "batchId") continue;
     if (f.kind === "file")
       record[k] = new File(["sample"], "qa.png", { type: "image/png" });
     else if (f.kind === "multi") record[k] = [warehouseId];

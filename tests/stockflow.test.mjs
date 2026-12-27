@@ -15,9 +15,11 @@ import {
   canView,
   deliveryAddresses,
   destination,
+  dhakaDateTime,
   emailFeedback,
   isPoCreator,
   roles,
+  today,
 } from "../.next/test/domain.js";
 import {
   actions,
@@ -296,7 +298,6 @@ test("transfers need distinct warehouses and a reason for short receipt", () => 
         {
           sourceWarehouseId: "w",
           destinationWarehouseId: "w",
-          destinationCode: "",
           notes: "QA same warehouse validation test",
         },
         [{ productId: "p", quantity: 20 }],
@@ -308,56 +309,13 @@ test("transfers need distinct warehouses and a reason for short receipt", () => 
       payload(
         create,
         {
-          sourceWarehouseId: "11111111-1111-4111-8111-111111111111",
-          destinationWarehouseId: "",
-          destinationCode: "11111111-1111-4111-8111-111111111111",
-          notes: "needed",
-        },
-        [{ productId: "p", quantity: 1 }],
-      ),
-    /Source and destination warehouses must be different\./,
-  );
-  assert.throws(
-    () =>
-      payload(
-        create,
-        {
           sourceWarehouseId: "w1",
           destinationWarehouseId: "",
-          destinationCode: "",
           notes: "needed",
         },
         [{ productId: "p", quantity: 1 }],
       ),
-    /Select a destination warehouse or enter an Other destination ID\./,
-  );
-  assert.throws(
-    () =>
-      payload(
-        create,
-        {
-          sourceWarehouseId: "w1",
-          destinationWarehouseId: "",
-          destinationCode: "not-a-uuid",
-          notes: "needed",
-        },
-        [{ productId: "p", quantity: 1 }],
-      ),
-    /Enter a valid ID for Other destination ID\./,
-  );
-  assert.throws(
-    () =>
-      payload(
-        create,
-        {
-          sourceWarehouseId: "w1",
-          destinationWarehouseId: "w2",
-          destinationCode: "22222222-2222-4222-8222-222222222222",
-          notes: "needed",
-        },
-        [{ productId: "p", quantity: 1 }],
-      ),
-    /not both/i,
+    /Please complete Destination warehouse\./,
   );
   assert.throws(
     () =>
@@ -398,7 +356,6 @@ test("transfers need distinct warehouses and a reason for short receipt", () => 
     {
       sourceWarehouseId: "w1",
       destinationWarehouseId: "w2",
-      destinationCode: "",
       notes: "Rebalance",
     },
     [
@@ -413,22 +370,7 @@ test("transfers need distinct warehouses and a reason for short receipt", () => 
   );
   assert.equal(valid.sourceWarehouseId, "w1");
   assert.equal(valid.destinationWarehouseId, "w2");
-  assert.equal(valid.destinationCode, undefined);
   assert.equal(valid.items[0].quantity, 20);
-  const validUuid = payload(
-    create,
-    {
-      sourceWarehouseId: "11111111-1111-4111-8111-111111111111",
-      destinationWarehouseId: "",
-      destinationCode: "22222222-2222-4222-8222-222222222222",
-      notes: "Rebalance",
-    },
-    [{ productId: "p", quantity: 5 }],
-  );
-  assert.equal(
-    validUuid.destinationWarehouseId,
-    "22222222-2222-4222-8222-222222222222",
-  );
   const receive = action(
     "transfers",
     "WAREHOUSE_STAFF",
@@ -1017,4 +959,28 @@ test("items without a barcode can be picked by product", () => {
     find([items[0]]).map((a) => a.name),
     ["Pack order"],
   );
+});
+
+test("dates follow Dhaka time", (t) => {
+  // 20:30 UTC on 1 Jan is already 2 Jan in Dhaka (UTC+6).
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 20, 30) });
+  assert.equal(today(), "2026-01-02");
+  t.mock.timers.reset();
+  assert.equal(
+    dhakaDateTime("2026-01-02T09:00").toISOString(),
+    "2026-01-02T03:00:00.000Z",
+  );
+});
+test("customers and transfers choose warehouses by name", () => {
+  const order = editor("sales-orders", user("CUSTOMER"), "");
+  const transfer = editor("transfers", user("WAREHOUSE_STAFF"), "");
+  for (const [a, key] of [
+    [order, "warehouseId"],
+    [transfer, "destinationWarehouseId"],
+  ]) {
+    const fields = a.fields({});
+    const f = fields.find((x) => x.key === key);
+    assert.equal(f.path, "/warehouses/options");
+    assert.ok(!fields.some((x) => x.kind === "uuid"));
+  }
 });

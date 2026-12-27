@@ -9,9 +9,11 @@ import {
   row,
   rows,
   str,
+  title,
   uuid,
 } from "@/lib/domain";
 import { useEligibleDrivers } from "@/lib/drivers";
+import { t } from "@/lib/i18n";
 import { Picker } from "./picker";
 import {
   Details,
@@ -110,15 +112,15 @@ export function AssignDriverDispatchDialog({
         str(row(res.data), "challanNumber");
       const invoice = str(row(res.data), "invoice.invoiceNumber");
       const details = [
-        challan ? `Challan ${challan}` : "",
-        invoice ? `Invoice ${invoice}` : "",
+        challan ? t("Challan {n}", { n: challan }) : "",
+        invoice ? t("Invoice {n}", { n: invoice }) : "",
       ]
         .filter(Boolean)
         .join(" · ");
       notify(
         details
-          ? `Order dispatched successfully. ${details}`
-          : res.message || "Order dispatched successfully.",
+          ? `${t("Order dispatched.")} ${details}`
+          : res.message || t("Order dispatched."),
         "success",
       );
       close(true);
@@ -129,7 +131,7 @@ export function AssignDriverDispatchDialog({
         void latestOrderQuery.refetch();
         setError(
           new Error(
-            `${e.message} Order data has been refreshed. Please review before retrying.`,
+            `${e.message} ${t("The order has been refreshed. Check it before trying again.")}`,
           ),
         );
       } else {
@@ -155,7 +157,7 @@ export function AssignDriverDispatchDialog({
 
   return (
     <Dialog
-      name="Assign driver and dispatch"
+      name={t("Assign driver and dispatch")}
       close={() => close()}
       busy={dispatch.isPending}
     >
@@ -176,10 +178,17 @@ export function AssignDriverDispatchDialog({
           {!eligible && (
             <div className="problem" role="alert">
               <span>
-                This order or shipment is no longer in PACKED status (Order:{" "}
-                {str(order, "status") || "unknown"}, Shipment:{" "}
-                {str(shipment ?? {}, "status") || "unknown"}). Close and review
-                the latest record.
+                {t(
+                  "This order can’t be dispatched now. The order is {order} and the shipment is {shipment}. Close this and check the latest record.",
+                  {
+                    order: title(
+                      str(order, "status") || "unknown",
+                    ).toLowerCase(),
+                    shipment: title(
+                      str(shipment ?? {}, "status") || "unknown",
+                    ).toLowerCase(),
+                  },
+                )}
               </span>
             </div>
           )}
@@ -188,21 +197,21 @@ export function AssignDriverDispatchDialog({
             <div className="stack">
               <div className="field">
                 <label htmlFor={selectId}>
-                  Active driver <span className="star">*</span>
+                  {t("Active driver")} <span className="star">*</span>
                 </label>
                 {noDirectory ? (
                   <>
                     <TextInput
                       id={selectId}
                       value={manualId}
-                      placeholder="Driver ID"
+                      placeholder={t("Driver ID")}
                       autoComplete="off"
                       onChange={(e) => setManualId(e.target.value)}
                     />
                     <small>
-                      The driver list isn’t available to your account. Ask an
-                      administrator for the driver’s assignment ID, shown on
-                      their user page.
+                      {t(
+                        "The driver list isn’t available to your account. Ask an administrator for the driver’s assignment ID, shown on their user page.",
+                      )}
                     </small>
                   </>
                 ) : driversQuery.error ? (
@@ -214,9 +223,13 @@ export function AssignDriverDispatchDialog({
                   <Loading />
                 ) : !drivers.length ? (
                   <output className="notice">
-                    No active drivers are assigned to{" "}
-                    {str(order, "warehouse.name") || "this warehouse"}. Ask an
-                    administrator to activate and assign a driver first.
+                    {t(
+                      "No active drivers are assigned to {place}. Ask an administrator to activate and assign a driver first.",
+                      {
+                        place:
+                          str(order, "warehouse.name") || t("this warehouse"),
+                      },
+                    )}
                   </output>
                 ) : (
                   <Picker
@@ -224,7 +237,7 @@ export function AssignDriverDispatchDialog({
                     field="driverId"
                     value={driverId}
                     change={setDriverId}
-                    placeholder="Search by name, vehicle or licence…"
+                    placeholder={t("Search by name, vehicle or licence…")}
                     choices={drivers.map((d) => ({
                       value: d.id,
                       label: [d.name, d.vehicleNumber, d.licenceNumber]
@@ -256,13 +269,13 @@ export function AssignDriverDispatchDialog({
           </fieldset>
 
           <output className="notice info">
-            Confirming dispatch will:
+            {t("Confirming dispatch will:")}
             <ul>
-              <li>Assign the selected driver to this shipment.</li>
-              <li>Deduct the reserved stock from inventory.</li>
-              <li>Release stock reservations for this order.</li>
-              <li>Generate the delivery challan.</li>
-              <li>Automatically generate an unpaid invoice.</li>
+              <li>{t("Assign the selected driver to this shipment.")}</li>
+              <li>{t("Deduct the reserved stock from inventory.")}</li>
+              <li>{t("Release stock reservations for this order.")}</li>
+              <li>{t("Generate the delivery challan.")}</li>
+              <li>{t("Automatically generate an unpaid invoice.")}</li>
             </ul>
           </output>
 
@@ -276,7 +289,7 @@ export function AssignDriverDispatchDialog({
             disabled={dispatch.isPending}
             onClick={() => close()}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             type="submit"
@@ -290,7 +303,7 @@ export function AssignDriverDispatchDialog({
               (!!driversQuery.error && !noDirectory)
             }
           >
-            {dispatch.isPending ? "Dispatching…" : "Confirm dispatch"}
+            {dispatch.isPending ? t("Dispatching…") : t("Confirm dispatch")}
           </Button>
         </div>
       </form>

@@ -1,4 +1,5 @@
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { dateLocale, t } from "@/lib/i18n";
 import {
   type ChartConfig,
   ChartContainer,
@@ -9,18 +10,18 @@ import {
 } from "./ui/chart";
 
 export type Day = { date: string; in: number; out: number };
-const config: ChartConfig = {
-  in: { label: "Units in", color: "var(--chart-in)" },
-  out: { label: "Units out", color: "var(--chart-out)" },
-};
 const short = (date: unknown) =>
-  new Date(String(date)).toLocaleDateString("en-GB", {
+  new Date(String(date)).toLocaleDateString(dateLocale(), {
     day: "numeric",
     month: "short",
     timeZone: "UTC",
   });
 const count = new Intl.NumberFormat("en-US", { notation: "compact" });
 export default function FlowChart({ days }: { days: Day[] }) {
+  const config: ChartConfig = {
+    in: { label: t("Units in"), color: "var(--chart-in)" },
+    out: { label: t("Units out"), color: "var(--chart-out)" },
+  };
   return (
     <ChartContainer config={config} className="aspect-auto h-[240px] w-full">
       <BarChart accessibilityLayer data={days} barGap={2} barCategoryGap="28%">

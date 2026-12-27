@@ -12,6 +12,7 @@ import {
   locationTypes,
   manager,
   methods,
+  money,
   num,
   type Row,
   roles,
@@ -22,9 +23,11 @@ import {
   str,
   supervisors,
   supplier,
+  title,
   today,
   type User,
 } from "./domain";
+import { t } from "./i18n";
 
 export type Field = {
   key: string;
@@ -310,7 +313,9 @@ export function editor(
                         `/warehouses/${warehouse}/locations`,
                         { type: parentType },
                       ),
-                      label: `Parent ${parentType.toLowerCase()}`,
+                      label: t("Parent {type}", {
+                        type: title(parentType).toLowerCase(),
+                      }),
                     },
                   ]
                 : []),
@@ -358,7 +363,7 @@ export function editor(
           ],
           {
             note: edit
-              ? "SKU, barcode and batch tracking are locked by the server after stock or document activity."
+              ? "Once a product has stock or orders, its SKU, batch tracking and existing barcode can’t change. You can still add a missing barcode."
               : undefined,
           },
         );
@@ -718,16 +723,6 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
       );
       if (remaining.length) {
         step(
-          "Scan barcode",
-          "pick-scan",
-          [
-            { ...text("barcode", true, 100), kind: "barcode" },
-            qty("quantity", 1),
-          ],
-          { repeat: true, fixed: {}, initial: { quantity: 1 } },
-          "POST",
-        );
-        step(
           "Pick by product",
           "pick-scan",
           [
@@ -749,7 +744,7 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
               productId: remaining.length === 1 ? remaining[0].productId : "",
               quantity: 1,
             },
-            note: "For items with no barcode, or a label that won’t scan.",
+            note: "For items with no barcode, or to correct a missed scan.",
           },
           "POST",
         );
@@ -850,7 +845,7 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
           text("reference", v.method !== "CASH"),
           long("notes"),
         ],
-        note: `Outstanding balance: ${balance(r).toFixed(2)}`,
+        note: t("Outstanding balance: {n}", { n: money(balance(r)) }),
       },
       "POST",
     );
@@ -892,7 +887,10 @@ export function actions(section: string, user: User, r: Row, warehouse = "") {
         fixed: {},
         danger: true,
         initial: { amount: refundable.toFixed(2) },
-        note: `Returns money to the customer’s card. Up to ${refundable.toFixed(2)} can be refunded.`,
+        note: t(
+          "Returns money to the customer’s card. Up to {n} can be refunded.",
+          { n: money(refundable) },
+        ),
       },
       "POST",
     );
@@ -914,8 +912,8 @@ export const scanAnomalies: Action = action(
     initial: { windowDays: 7 },
     success: (d) =>
       num(d, "created")
-        ? `Scan finished. ${num(d, "created")} new to review.`
-        : "Scan finished. Nothing new to review.",
+        ? t("Scan finished. {n} new to review.", { n: num(d, "created") })
+        : t("Scan finished. Nothing new to review."),
   },
 );
 export const reviewAnomaly = (

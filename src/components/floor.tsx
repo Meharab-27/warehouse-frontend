@@ -2,6 +2,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { assigned, num, type Row, rows, str } from "@/lib/domain";
+import { t } from "@/lib/i18n";
 import type { Bay, Pin } from "@/scene/floor";
 import { useOptions } from "./forms";
 import { useData, useWorkspace } from "./shared";
@@ -90,17 +91,19 @@ export function StockFloor({ children }: { children: React.ReactNode }) {
         if (!pin) continue;
         const w = pin.offsetWidth;
         const x = Math.min(width - w - 8, Math.max(8, p.x - w / 2));
-        let y = p.y - 44;
-        // Lift a label that would cover one already placed.
-        for (const other of placed)
-          if (
-            Math.abs(other.y - y) < 36 &&
-            x < other.x + other.w + 8 &&
-            other.x < x + w + 8
-          )
-            y = other.y - 36;
+        const wanted = Math.max(p.y - 44, 62);
+        const covers = (y: number) =>
+          placed.some(
+            (o) =>
+              Math.abs(o.y - y) < 36 && x < o.x + o.w + 8 && o.x < x + w + 8,
+          );
+        // Move up to a free line, or down when the heading is in the way.
+        const y =
+          [0, -36, -72, 36, 72, 108]
+            .map((step) => wanted + step)
+            .find((line) => line >= 62 && !covers(line)) ?? wanted;
         placed.push({ x, y, w });
-        pin.style.transform = `translate(${x}px, ${Math.max(y, 62)}px)`;
+        pin.style.transform = `translate(${x}px, ${y}px)`;
         pin.style.visibility = "visible";
       }
     }
@@ -122,24 +125,24 @@ export function StockFloor({ children }: { children: React.ReactNode }) {
   const current = shown.find((s) => s.id === over);
   const error = products.error || inventory.error;
   return (
-    <section className="floor" aria-label="Stock floor">
+    <section className="floor" aria-label={t("Stock floor")}>
       <div className="floorTop">
         <div>
-          <h2>Stock floor</h2>
+          <h2>{t("Stock floor")}</h2>
           <p>
             {stock && stock.length > most
-              ? `The ${most} products that need the most attention.`
-              : "One bay per product, filled to its current stock."}
+              ? t("The {n} products that need the most attention.", { n: most })
+              : t("One bay per product, filled to its current stock.")}
           </p>
         </div>
         <div className="floorKey">
           <span>
             <i className="bg-[#e6ae6e]" />
-            Stocked
+            {t("Stocked")}
           </span>
           <span>
             <i className="bg-[#ff7563]" />
-            Low
+            {t("Low")}
           </span>
         </div>
       </div>
@@ -150,8 +153,10 @@ export function StockFloor({ children }: { children: React.ReactNode }) {
             {error
               ? error.message
               : failed
-                ? "This browser can’t draw the 3D floor. Your figures are below."
-                : "Add products to see them on the floor."}
+                ? t(
+                    "This browser can’t draw the 3D floor. Your figures are below.",
+                  )
+                : t("Add products to see them on the floor.")}
           </p>
         )}
         {!failed && (
@@ -180,17 +185,21 @@ export function StockFloor({ children }: { children: React.ReactNode }) {
           <div className="floorCard">
             <strong>{current.name}</strong>
             <p>
-              {current.available.toLocaleString()} {current.unit} available
+              {t("{n} {unit} available", {
+                n: current.available.toLocaleString(),
+                unit: current.unit,
+              })}
               {current.level > 0 &&
-                `, reorder at ${current.level.toLocaleString()}`}
+                t(", reorder at {n}", { n: current.level.toLocaleString() })}
             </p>
           </div>
         )}
         <ul className="sr-only">
           {shown.map((s) => (
             <li key={s.id}>
-              {s.name}: {s.available} {s.unit} available
-              {s.low && ", low stock"}
+              {s.name}:{" "}
+              {t("{n} {unit} available", { n: s.available, unit: s.unit })}
+              {s.low && t(", low stock")}
             </li>
           ))}
         </ul>

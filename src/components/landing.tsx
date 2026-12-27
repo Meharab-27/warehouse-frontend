@@ -1,4 +1,3 @@
-import LocationMap from "./location-map-loader";
 import {
   ClipboardList,
   Handshake,
@@ -15,6 +14,9 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { t } from "@/lib/i18n";
+import { LanguageSwitch } from "./language";
+import LocationMap from "./location-map-loader";
 import { Scene, type Story } from "./scene";
 import { Brand } from "./shared";
 import { Badge } from "./ui/badge";
@@ -37,7 +39,7 @@ const steps: { stop: string; name: string; text: string }[] = [
   {
     stop: "Put away",
     name: "Give it a home",
-    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once itÃ¢â‚¬â„¢s on a shelf someone can find.",
+    text: "Accepted cartons get a bin, a batch and an expiry date. Stock counts once it’s on a shelf someone can find.",
   },
   {
     stop: "Pick",
@@ -109,7 +111,7 @@ function Journey() {
         {/* Keeps the words readable over the busiest part of the scene. */}
         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-night from-22% via-night/50 via-42% to-transparent to-60% md:bg-linear-to-r md:from-night/85 md:from-10% md:via-night/45 md:via-38%" />
         <nav
-          aria-label="Journey"
+          aria-label={t("Journey")}
           className={`absolute inset-x-0 bottom-0 z-10 transition-opacity duration-300 ${step ? "" : "pointer-events-none opacity-0"}`}
         >
           <ol className="mx-auto grid max-w-[1240px] grid-cols-5 gap-2 px-5 pb-5 md:gap-4 md:px-10 md:pb-8">
@@ -125,7 +127,7 @@ function Journey() {
                       : "border-white/25 text-white/65 hover:text-white"
                   } ${step === i + 1 ? "font-semibold" : ""}`}
                 >
-                  {s.stop}
+                  {t(s.stop)}
                 </a>
               </li>
             ))}
@@ -135,31 +137,32 @@ function Journey() {
       <div className="pointer-events-none relative -mt-[100svh]">
         <Block>
           <h1 className="text-[clamp(44px,6vw,92px)] leading-[0.98] font-[560] tracking-[-0.05em] text-balance">
-            Know where every carton is
+            {t("Know where every carton is")}
           </h1>
           <p className="mt-6 max-w-[42ch] text-[17px] leading-relaxed text-[#c6d5ec] md:text-[19px]">
-            StockFlow runs receiving, inventory, purchasing and delivery across
-            your warehouses, and shows everyone the same live picture.
+            {t(
+              "StockFlow runs receiving, inventory, purchasing and delivery across your warehouses, and shows everyone the same live picture.",
+            )}
           </p>
           <div className="pointer-events-auto mt-8 flex flex-wrap gap-3">
             <Link href="/login" className={buttonVariants({ size: "lg" })}>
-              Sign in
+              {t("Sign in")}
             </Link>
             <a
               href="#step-1"
               className={buttonVariants({ size: "lg", variant: "glass" })}
             >
-              Follow a carton
+              {t("Follow a carton")}
             </a>
           </div>
         </Block>
         {steps.map((s, i) => (
           <Block key={s.stop} id={`step-${i + 1}`}>
             <h2 className="text-[clamp(34px,4.5vw,66px)] leading-[1.03] font-[560] tracking-[-0.042em] text-balance">
-              {s.name}
+              {t(s.name)}
             </h2>
             <p className="mt-5 max-w-[42ch] text-[16px] leading-relaxed text-[#c6d5ec] md:text-[18px]">
-              {s.text}
+              {t(s.text)}
             </p>
           </Block>
         ))}
@@ -189,11 +192,11 @@ const assistants: {
   {
     key: "restock",
     question: "What should we reorder?",
-    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before itÃ¢â‚¬â„¢s sent.",
+    text: "The restock agent compares stock, demand and suppliers, then drafts the purchase orders. A second person approves each one before it’s sent.",
     sample: (
       <>
-        <SampleHead name="Northfield Supplies" side="Draft order">
-          Deliver to Central Warehouse
+        <SampleHead name={t("Northfield Supplies")} side={t("Draft order")}>
+          {t("Deliver to Central Warehouse")}
         </SampleHead>
         <Lines
           rows={[
@@ -203,8 +206,9 @@ const assistants: {
           ]}
         />
         <p className="border-t px-5 py-4 text-sm text-muted-foreground">
-          Chosen over two other suppliers for its shorter lead time and higher
-          fill rate.
+          {t(
+            "Chosen over two other suppliers for its shorter lead time and higher fill rate.",
+          )}
         </p>
       </>
     ),
@@ -212,14 +216,14 @@ const assistants: {
   {
     key: "anomalies",
     question: "Did anything go missing?",
-    text: "A nightly scan compares each warehouse with its own history and flags what doesnÃ¢â‚¬â„¢t fit. You decide whether itÃ¢â‚¬â„¢s a real problem.",
+    text: "A nightly scan compares each warehouse with its own history and flags what doesn’t fit. You decide whether it’s a real problem.",
     sample: (
       <>
         <SampleHead
-          name="31 of 260 units didnÃ¢â‚¬â„¢t arrive"
-          side={<Badge variant="destructive">High</Badge>}
+          name="31 of 260 units didn’t arrive"
+          side={<Badge variant="destructive">{t("High")}</Badge>}
         >
-          Transfer from Central to Riverside
+          {t("Transfer from Central to Riverside")}
         </SampleHead>
         <div className="border-t px-5 py-5">
           <div className="flex h-3 gap-0.5" aria-hidden="true">
@@ -227,8 +231,8 @@ const assistants: {
             <span className="flex-1 rounded-r bg-[#e0903a]" />
           </div>
           <div className="mt-2.5 flex justify-between text-sm text-muted-foreground">
-            <span>229 received</span>
-            <span>31 missing</span>
+            <span>{t("{n} received", { n: 229 })}</span>
+            <span>{t("{n} missing", { n: 31 })}</span>
           </div>
         </div>
         <Lines
@@ -244,17 +248,17 @@ const assistants: {
   {
     key: "copilot",
     question: "What expires this month?",
-    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and canÃ¢â‚¬â„¢t change anything.",
+    text: "Ask the copilot in plain English or Bangla. It looks up the answer in your live data and can’t change anything.",
     sample: (
       <div className="grid gap-4 p-5">
         <p className="ml-auto w-fit rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-white">
-          What expires in the next 30 days?
+          {t("What expires in the next 30 days?")}
         </p>
         <div className="max-w-[46ch]">
           <p>
-            Two batches expire within 30 days. The hand sanitiser needs
-            attention first: at the current rate, about 60 units wonÃ¢â‚¬â„¢t sell in
-            time.
+            {t(
+              "Two batches expire within 30 days. The hand sanitiser needs attention first: at the current rate, about 60 units won’t sell in time.",
+            )}
           </p>
           <div className="mt-3 overflow-hidden rounded-xl border">
             <Lines
@@ -297,10 +301,10 @@ function Lines({ rows, first = false }: { rows: string[][]; first?: boolean }) {
           key={name}
           className="flex flex-wrap items-baseline justify-between gap-x-4 border-t px-5 py-3"
         >
-          <span className="font-medium">{name}</span>
+          <span className="font-medium">{t(name)}</span>
           <span className="text-sm text-muted-foreground tabular-nums">
-            {value}
-            {note && <span className="ml-4 text-foreground">{note}</span>}
+            {t(value)}
+            {note && <span className="ml-4 text-foreground">{t(note)}</span>}
           </span>
         </li>
       ))}
@@ -315,7 +319,7 @@ function Assistants() {
     >
       <div className="mx-auto max-w-[1240px] px-5 py-24 md:px-10 md:py-36">
         <h2 className="max-w-[17ch] text-[clamp(32px,4.3vw,60px)] leading-[1.05] font-[560] tracking-[-0.042em]">
-          Three assistants that read your stock
+          {t("Three assistants that read your stock")}
         </h2>
         <Tabs
           defaultValue="restock"
@@ -324,7 +328,7 @@ function Assistants() {
         >
           <TabsList
             variant="line"
-            aria-label="Assistants"
+            aria-label={t("Assistants")}
             className="w-full items-stretch gap-0 p-0! md:w-[42%]"
           >
             {assistants.map((a) => (
@@ -334,10 +338,10 @@ function Assistants() {
                 className="group/q h-auto flex-none flex-col items-start gap-2 rounded-none border-0! border-t! border-t-border! px-0! py-6! text-left whitespace-normal shadow-none! after:hidden"
               >
                 <span className="text-[22px] leading-tight font-[560] tracking-[-0.025em] md:text-[26px]">
-                  {a.question}
+                  {t(a.question)}
                 </span>
                 <span className="hidden max-w-[46ch] text-[15px] leading-relaxed font-normal text-muted-foreground group-data-active/q:block">
-                  {a.text}
+                  {t(a.text)}
                 </span>
               </TabsTrigger>
             ))}
@@ -353,7 +357,7 @@ function Assistants() {
                   {a.sample}
                 </div>
                 <figcaption className="mt-3 text-sm text-muted-foreground">
-                  Example with sample data
+                  {t("Example with sample data")}
                 </figcaption>
               </figure>
             </TabsContent>
@@ -386,7 +390,7 @@ const team: {
     key: "purchase-manager",
     name: "Purchase managers",
     icon: ShoppingCart,
-    text: "See whatÃ¢â‚¬â„¢s running low and order it from the right supplier.",
+    text: "See what’s running low and order it from the right supplier.",
   },
   {
     key: "sales-officer",
@@ -398,7 +402,7 @@ const team: {
     key: "driver",
     name: "Drivers",
     icon: Truck,
-    text: "Open todayÃ¢â‚¬â„¢s deliveries, call the customer and attach proof.",
+    text: "Open today’s deliveries, call the customer and attach proof.",
   },
   {
     key: "customer",
@@ -432,35 +436,39 @@ function Team() {
         >
           <div className="min-w-0 md:max-w-[600px] md:flex-1">
             <h2 className="text-[clamp(32px,4.3vw,60px)] leading-[1.05] font-[560] tracking-[-0.042em] text-balance">
-              Each person sees their own job
+              {t("Each person sees their own job")}
             </h2>
             <TabsList
               variant="line"
-              aria-label="Roles"
+              aria-label={t("Roles")}
               className="mt-10 grid! w-full grid-cols-2 gap-1.5 p-0!"
             >
-              {team.map((t) => (
+              {team.map((person) => (
                 <TabsTrigger
-                  key={t.key}
-                  value={t.key}
+                  key={person.key}
+                  value={person.key}
                   className="h-13 gap-3 rounded-xl px-3! text-[15px] whitespace-normal after:hidden hover:bg-secondary data-active:bg-accent!"
                 >
-                  <t.icon />
-                  <span className="text-left leading-tight">{t.name}</span>
+                  <person.icon />
+                  <span className="text-left leading-tight">
+                    {t(person.name)}
+                  </span>
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
-          {team.map((t) => (
+          {team.map((person) => (
             <TabsContent
-              key={t.key}
-              value={t.key}
+              key={person.key}
+              value={person.key}
               className="mx-auto w-full max-w-[330px] flex-none md:mx-0"
             >
               <div className="overflow-hidden rounded-[40px] border-[9px] border-navy bg-navy shadow-[0_40px_70px_-30px_#0d204180]">
                 <Image
-                  src={`/roles/${t.key}.webp`}
-                  alt={`StockFlow on a phone for ${t.name.toLowerCase()}`}
+                  src={`/roles/${person.key}.webp`}
+                  alt={t("StockFlow on a phone for {role}", {
+                    role: t(person.name).toLowerCase(),
+                  })}
                   width={780}
                   height={1560}
                   sizes="312px"
@@ -468,7 +476,7 @@ function Team() {
                 />
               </div>
               <p className="mt-6 text-center text-[16px] text-balance text-muted-foreground">
-                {t.text}
+                {t(person.text)}
               </p>
             </TabsContent>
           ))}
@@ -485,33 +493,28 @@ export default function Landing() {
   return (
     <div className="bg-night text-white">
       <a className="skip" href="#journey">
-        Skip to content
+        {t("Skip to content")}
       </a>
       <header className="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-night/92 backdrop-blur-lg">
         <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-8 px-5 md:px-10">
           <Brand />
           <nav
-            aria-label="Main"
+            aria-label={t("Main")}
             className="ml-auto hidden items-center gap-7 text-[15px] text-[#c6d5ec] md:flex"
           >
             {links.map(([href, name]) => (
               <a key={href} href={href} className="hover:text-white">
-                {name}
+                {t(name)}
               </a>
             ))}
           </nav>
-          <Link
-            href="/login"
-            className={buttonVariants({
-              variant: "glass",
-              className: "max-md:ml-auto",
-            })}
-          >
-            Sign in
+          <LanguageSwitch className="text-[#c6d5ec] hover:bg-white/10 hover:text-white max-md:ml-auto max-md:px-2" />
+          <Link href="/login" className={buttonVariants({ variant: "glass" })}>
+            {t("Sign in")}
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label="Menu"
+              aria-label={t("Menu")}
               className="-mx-5 grid size-11 place-items-center rounded-lg md:hidden"
             >
               <Menu />
@@ -521,7 +524,7 @@ export default function Landing() {
                 <DropdownMenuItem
                   key={href}
                   className="min-h-11"
-                  render={<a href={href}>{name}</a>}
+                  render={<a href={href}>{t(name)}</a>}
                 />
               ))}
             </DropdownMenuContent>
@@ -535,139 +538,80 @@ export default function Landing() {
         <section className="mx-auto max-w-[1240px] px-5 py-24 md:px-10 md:py-36">
           <ScanSearch className="size-9! text-mint" />
           <h2 className="mt-6 max-w-[15ch] text-[clamp(36px,5.4vw,80px)] leading-[1.01] font-[560] tracking-[-0.048em]">
-            See your own warehouse in it
+            {t("See your own warehouse in it")}
           </h2>
           <p className="mt-6 max-w-[48ch] text-[17px] leading-relaxed text-[#c6d5ec]">
-            Accounts are by invitation. If your company uses StockFlow, your
-            administrator can send you one.
+            {t(
+              "Accounts are by invitation. If your company uses StockFlow, your administrator can send you one.",
+            )}
           </p>
           <Link
             href="/login"
             className={buttonVariants({ size: "lg", className: "mt-8" })}
           >
-            Sign in
+            {t("Sign in")}
           </Link>
         </section>
       </main>
-      <footer className="border-t border-white/10 bg-[#0b1726]">
-  <div className="mx-auto max-w-[1240px] px-5 md:px-10">
-
-    <LocationMap />
-
-    <div className="grid gap-8 border-t border-white/10 py-8 sm:grid-cols-2 lg:grid-cols-4">
-
-      <div>
-        <Brand />
-
-        <p className="mt-4 text-sm leading-7 text-[#a9bcda]">
-          A smart warehouse and supply chain management
-          platform built to simplify inventory, procurement
-          and logistics.
-        </p>
-
-        <div className="mt-5 flex flex-wrap gap-3">
-
-          <span title="Facebook - coming soon" aria-label="Facebook - coming soon"
-            className="flex size-9 items-center justify-center rounded-full bg-white/10 font-bold text-white">
-            f
-          </span>
-
-          <span title="LinkedIn - coming soon" aria-label="LinkedIn - coming soon"
-            className="flex size-9 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-white">
-            in
-          </span>
-
-          <span title="Twitter - coming soon" aria-label="Twitter - coming soon"
-            className="flex size-9 items-center justify-center rounded-full bg-white/10 font-medium text-white">
-            X
-          </span>
-
-          <span title="Email - coming soon" aria-label="Email - coming soon"
-            className="flex size-9 items-center justify-center rounded-full bg-white/10 text-white">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="m3 7 9 6 9-6" />
-            </svg>
-          </span>
-
+      <Footer />
+    </div>
+  );
+}
+const footer: { name: string; links: [string, string][] }[] = [
+  {
+    name: "Product",
+    links: [
+      ["#step-1", "Receiving"],
+      ["#step-3", "Picking and packing"],
+      ["#step-5", "Delivery"],
+      ["#assistants", "AI assistants"],
+    ],
+  },
+  {
+    name: "For your team",
+    links: [
+      ["#roles", "Who uses StockFlow"],
+      ["/login", "Sign in"],
+      ["/forgot-password", "Forgot your password?"],
+    ],
+  },
+];
+function Footer() {
+  return (
+    <footer className="border-t border-white/10 bg-[#0b1726]">
+      <div className="mx-auto max-w-[1240px] px-5 md:px-10">
+        <LocationMap />
+        <div className="grid gap-10 border-t border-white/10 py-10 sm:grid-cols-[2fr_1fr_1fr]">
+          <div>
+            <Brand />
+            <p className="mt-4 max-w-[38ch] text-[15px] leading-relaxed text-[#a9bcda]">
+              {t(
+                "Receiving, inventory, purchasing and delivery for growing warehouses.",
+              )}
+            </p>
+          </div>
+          {footer.map((group) => (
+            <nav key={group.name} aria-label={t(group.name)}>
+              <h3 className="text-[15px]">{t(group.name)}</h3>
+              <ul className="mt-2 text-[15px] text-[#a9bcda]">
+                {group.links.map(([href, name]) => (
+                  <li key={name}>
+                    <a
+                      href={href}
+                      className="inline-flex min-h-11 items-center hover:text-white md:min-h-9"
+                    >
+                      {t(name)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
         </div>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
-          OUR SOLUTIONS
-        </h3>
-
-        <ul className="mt-5 space-y-3 text-sm text-[#a9bcda]">
-          <li>Warehouse Management</li>
-          <li>Inventory Management</li>
-          <li>Purchase &amp; Procurement</li>
-          <li>Sales &amp; Distribution</li>
-          <li>Supply Chain Operations</li>
-          <li>AI-powered Insights</li>
-        </ul>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
-          COMPANY
-        </h3>
-
-        <ul className="mt-5 space-y-3 text-sm text-[#a9bcda]">
-          <li>About StockFlow</li>
-          <li>Warehouse Operations</li>
-          <li>Business Solutions</li>
-          <li>Supplier Management</li>
-          <li>Customer Support</li>
-        </ul>
-      </div>
-
-      <div>
-        <h3 className="text-xs font-semibold tracking-[0.2em] text-white">
-          STAY CONNECTED
-        </h3>
-
-        <p className="mt-5 text-sm font-semibold text-white">
-          StockFlow
+        <p className="border-t border-white/10 py-6 text-[13px] text-[#a9bcda]">
+          {t("© 2026 StockFlow")}
         </p>
-
-        <div className="mt-3 flex items-start gap-3 text-sm leading-6 text-[#a9bcda]">
-
-          <svg className="mt-1 shrink-0 text-[#79dbc9]" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-            <circle cx="12" cy="10" r="3" />
-          </svg>
-
-          <p>
-            Khulna New Market,
-            New Market Road,
-            Khulna, Bangladesh.
-          </p>
-
-        </div>
-
-        <p className="mt-4 text-sm text-[#a9bcda]">
-          Account access and warehouse assistance.
-        </p>
-
       </div>
-
-    </div>
-
-    <div className="flex flex-col gap-3 border-t border-white/10 py-5 text-xs text-[#a9bcda] sm:flex-row sm:items-center sm:justify-between">
-
-      <p>
-        &copy; 2026 StockFlow. All rights reserved.
-      </p>
-
-      <p>
-        Warehouse &amp; Supply Chain Management System
-      </p>
-
-    </div>
-
-  </div>
-</footer>
-    </div>
+    </footer>
   );
 }

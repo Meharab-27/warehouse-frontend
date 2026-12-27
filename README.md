@@ -12,6 +12,7 @@ Once signed in, the overview shows the stock floor in 3D, with one bay per produ
 
 - [Quick start](#quick-start)
 - [AI features](#ai-features)
+- [Daily work](#daily-work)
 - [Roles](#roles)
 - [Routes](#routes)
 - [How the code is organised](#how-the-code-is-organised)
@@ -19,7 +20,7 @@ Once signed in, the overview shows the stock floor in 3D, with one bay per produ
 
 ## Stack
 
-Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Zod, shadcn/ui on Base UI, Tailwind CSS 4, three.js for the 3D scenes, Recharts and Socket.IO.
+Next.js 16 (App Router), React 19, TypeScript, TanStack Query, Zod, shadcn/ui on Base UI, Tailwind CSS 4, three.js for the 3D scenes, Leaflet for maps, ZXing for camera scanning, Recharts and Socket.IO.
 
 ## Quick start
 
@@ -40,8 +41,9 @@ There is no sign-up page. An admin invites each user by email. The API's `seed:a
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:5000/api/v1` | Also sets the live-update address. Put it in `.env.local` **before** building. |
+| `NEXT_PUBLIC_MAP_TILE_URL` | OpenStreetMap's public tiles | Map tiles, as `https://…/{z}/{x}/{y}.png`. The public tiles are fine for light use. Set your own tile service for production. |
 
-This value is visible in the browser. Keep every secret, including AI and Stripe keys, in the API's settings.
+These values are visible in the browser. Keep every secret, including AI and Stripe keys, in the API's settings.
 
 ## AI features
 
@@ -50,6 +52,7 @@ This value is visible in the browser. Keep every secret, including AI and Stripe
 | **Restock agent** (`/restock`) | See what to reorder and from whom, then draft the purchase orders | Admin, purchase manager |
 | **Stock anomalies** (`/anomalies`) | Review unusual stock loss and activity | Admin, warehouse manager |
 | **Ops Copilot** (`/copilot`) | Ask questions about stock, sales and orders | All staff except drivers |
+| **AI usage** (`/usage`) | See how much the AI was used and its estimated cost | Admin |
 
 The AI works inside the API. It can draft purchase orders but never approve or send them, and it only reads data the signed-in user is allowed to see.
 
@@ -58,7 +61,7 @@ The AI works inside the API. It can draft purchase orders but never approve or s
 The page opens with calculated suggestions, grouped by supplier and warehouse, and the figures behind them. From there you can:
 
 - turn one suggestion into a draft order, with the form already filled in, or
-- choose **Run agent** to have the AI compare suppliers and draft the orders. This usually takes one to two minutes, and you can leave the page while it works.
+- choose **Run agent** to have the AI compare suppliers and draft the orders. Each step appears live as it happens. It usually takes one to two minutes, and you can leave the page while it works.
 
 Each past run shows its result, its draft orders and the steps it took. A second person approves every order.
 
@@ -66,11 +69,11 @@ Each past run shows its result, its draft orders and the steps it took. A second
 
 ![Stock anomalies list with severity, type and reason for each finding](docs/screenshots/anomalies.png)
 
-A scan compares recent activity with each warehouse's own history. Every finding shows its severity, the value at stake and the reasons. Open one to confirm it or mark it as a false alarm, with a note. High-severity findings also arrive as live notifications.
+A scan compares recent activity with each warehouse's own history. Every finding shows its severity, the value at stake, the reasons and a chart against the usual level. Open one to confirm it or mark it as a false alarm, with a note. Nobody can review a finding about their own activity. High-severity findings also arrive as live notifications.
 
 ### Ops Copilot
 
-Ask in English or Bangla, for example "Which products are low in Dhaka?". Each answer shows what was looked up, and earlier conversations are saved. The copilot can't change any data.
+Ask in English or Bangla, for example "Which products are low in Dhaka?". Answers appear as they are written, with charts and links to the records behind them, and earlier conversations are saved. The copilot can prepare a purchase order, but nothing is saved until you check the form and submit it.
 
 ### Without an AI model
 
@@ -82,13 +85,28 @@ The model is set up on the API with `LLM_API_KEY`, `LLM_BASE_URL` and `LLM_MODEL
 | Stock anomalies | Works fully, because it uses statistics rather than a model |
 | Ops Copilot | Explains that it is unavailable |
 
+## Daily work
+
+- **My tasks** (`/tasks`) lists what is waiting for you, most urgent first, with a button for the next step. The overview starts with the same list.
+- **Picking list** puts an order's items in walking order, bin by bin, and shows the route on the floor. Scan with the phone's camera, a handheld scanner or the keyboard.
+- **Warehouse floor** (`/floor`) shows every bin in 3D or as a plan, with how full it is. Search for a product to find it.
+- **Live delivery map:** a driver can share their location while a delivery is under way. The office and the customer follow it on the shipment page. Sharing starts only when the driver chooses it.
+- **Several records at once:** tick orders, purchase orders or transfers to take the next step for all of them.
+- **Bangla:** switch the language from the landing page, sign-in page or account menu. Messages from the API stay in English.
+
+### Working without a connection
+
+After one visit online, warehouse staff, managers and drivers can open the app and their current work without a connection. Picking and delivery steps wait on the device and are sent when the connection returns. The top bar shows how many are waiting. Everything else needs a connection.
+
+The camera, live location and offline work need HTTPS, or `localhost`.
+
 ## Finding things
 
 Press **Ctrl K** (or **⌘ K**), or choose the search icon on a phone, to jump to any page, record or action your role can use.
 
 ## Mobile
 
-Tables become cards, dialogs open from the bottom of the screen, and drivers can tap to call a customer or open an address in Maps. The barcode dialog stays open between scans.
+Tables become cards, dialogs open from the bottom of the screen, and drivers can tap to call a customer or open an address in Maps. The app can be added to the home screen.
 
 <p>
   <img src="docs/screenshots/mobile-dashboard.png" alt="Overview on a phone" width="260">
@@ -114,9 +132,9 @@ Tables become cards, dialogs open from the bottom of the screen, and drivers can
 | --- | --- |
 | Public | `/` shows the landing page. Signed-in users go to their overview. |
 | Access | `/login`, `/set-password?token=…`, `/forgot-password`, `/reset-password` |
-| Workspace | `/dashboard`, `/notifications`, `/profile`, `/change-password` |
-| Administration | `/users`, `/company`, `/warehouses`, `/locations`, `/categories`, `/units` |
-| Stock | `/products`, `/inventory`, `/movements` |
+| Workspace | `/dashboard`, `/tasks`, `/notifications`, `/profile`, `/change-password` |
+| Administration | `/users`, `/company`, `/audit`, `/usage`, `/warehouses`, `/locations`, `/categories`, `/units` |
+| Stock | `/products`, `/inventory`, `/floor`, `/movements` |
 | Purchasing and receiving | `/suppliers`, `/purchase-orders`, `/grns`, `/transfers` |
 | Sales and delivery | `/customers`, `/sales-orders`, `/shipments`, `/invoices`, `/payments` |
 | Insights | `/copilot`, `/restock`, `/anomalies`, `/forecasts`, `/reports` and `/reports/{stock,movements,dead-stock,expiry,purchases,suppliers,sales}` |
@@ -129,7 +147,7 @@ Most lists accept a record ID after the path, such as `/purchase-orders/<id>`. T
 | --- | --- |
 | `src/app` | Layout and entry points. The layout renders the workspace, so the live connection and chosen warehouse survive navigation. The page files are empty on purpose. |
 | `src/components/workspace.tsx` | Session, navigation and choosing the screen |
-| `src/components/ai.tsx` | Restock agent, anomalies and copilot |
+| `src/components/ai.tsx`, `copilot.tsx` | Restock agent, anomalies and copilot |
 | `src/components/landing.tsx` | Landing page |
 | `src/components/ui` | shadcn/ui components in the StockFlow style |
 | `src/components` | Dashboards, lists, records, forms, search and shared parts |
@@ -140,10 +158,14 @@ Most lists accept a record ID after the path, such as `/purchase-orders/<id>`. T
 | `src/lib/validate.ts` | Checks input and builds request bodies |
 | `src/lib/apiClient.ts` | Requests, session refresh, errors and downloads |
 | `src/lib/realtime.ts` | Socket.IO connection |
+| `src/lib/offline.ts`, `public/sw.js` | Work saved on the device, and opening the app without a connection |
+| `src/lib/i18n.ts`, `src/lib/bn.ts` | Translation and the Bangla dictionary |
 
 To add a page or action, start in `domain.ts` and `forms.ts`. Most screens are built from those definitions.
 
 ## Checks
+
+GitHub Actions runs these on every pull request:
 
 ```sh
 pnpm exec tsc --noEmit
@@ -151,6 +173,8 @@ pnpm lint
 pnpm test
 pnpm build
 ```
+
+Text on screen goes through `t()` from `src/lib/i18n.ts`. The tests fail if a text has no Bangla translation in `bn.ts`.
 
 To confirm that every form still matches the API, run this straight after `pnpm test`, with the path to an API checkout that has its dependencies installed:
 

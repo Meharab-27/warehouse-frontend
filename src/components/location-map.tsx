@@ -1,350 +1,182 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  MapContainer,
-  TileLayer,
-  CircleMarker,
-  Popup,
-  Polyline,
-  useMap,
-} from "react-leaflet";
-import type { LatLngTuple } from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { Headset, MapPin, Navigation } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CircleMarker, MapContainer, Polyline, Popup } from "react-leaflet";
+import { count, t } from "@/lib/i18n";
+import { FitMap, MapTiles } from "./map-tiles";
+import { Button, buttonVariants } from "./ui/button";
 
-const COMPANY: LatLngTuple = [22.825249, 89.550433];
+type Point = [number, number];
+const office: Point = [22.825249, 89.550433];
+const routing = "https://router.project-osrm.org/route/v1/driving/";
 
-type RouteData = {
-  distance: number;
-  duration: number;
-  geometry: {
-    coordinates: [number, number][];
+const locate = () =>
+  new Promise<Point>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve([coords.latitude, coords.longitude]),
+      reject,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  });
+type Route = { from: Point; path: Point[]; km: number; minutes: number };
+async function findRoute(): Promise<Route> {
+  if (!navigator.geolocation)
+    throw new Error("This browser can’t share your location.");
+  const from = await locate().catch((e: GeolocationPositionError) => {
+    throw new Error(
+      e.code === e.PERMISSION_DENIED
+        ? t(
+            "Location access is off. Allow it in your browser, or open Google Maps.",
+          )
+        : t("Your location couldn’t be found. Try again, or open Google Maps."),
+    );
+  });
+  const points = [from, office].map(([lat, lng]) => `${lng},${lat}`).join(";");
+  const failed = new Error(
+    "No driving route was found. Try again, or open Google Maps.",
+  );
+  const response = await fetch(
+    `${routing}${points}?overview=full&geometries=geojson`,
+    { signal: AbortSignal.timeout(15000) },
+  ).catch(() => {
+    throw failed;
+  });
+  if (!response.ok) throw failed;
+  const data: {
+    code: string;
+    routes?: {
+      distance: number;
+      duration: number;
+      geometry: { coordinates: Point[] };
+    }[];
+  } = await response.json();
+  const route = data.routes?.[0];
+  if (data.code !== "Ok" || !route) throw failed;
+  return {
+    from,
+    path: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+    km: route.distance / 1000,
+    minutes: Math.max(1, Math.round(route.duration / 60)),
   };
-};
-
-function FitMap({ points }: { points: LatLngTuple[] }) {
-  const map = useMap();
-
-  useEffect(() => {
-    if (points.length > 1) {
-      map.fitBounds(points, {
-        padding: [35, 35],
-        maxZoom: 16,
-      });
-    } else if (points.length === 1) {
-      map.setView(points[0], 16);
-    }
-  }, [map, points]);
-
-  return null;
 }
+const dot = (fillColor: string) => ({
+  color: "#ffffff",
+  fillColor,
+  fillOpacity: 1,
+  weight: 3,
+});
 
 export default function LocationMap() {
-  const [location, setLocation] =
-    useState<LatLngTuple | null>(null);
-
-  const [route, setRoute] =
-    useState<LatLngTuple[]>([]);
-
-  const [distance, setDistance] =
-    useState<number | null>(null);
-
-  const [duration, setDuration] =
-    useState<number | null>(null);
-
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  async function findRoute() {
-    if (loading) return;
-
-    setError("");
-    setRoute([]);
-    setDistance(null);
-    setDuration(null);
-    setLocation(null);
-
-    if (!navigator.geolocation) {
-      setError("Location is not supported by your browser.");
-      return;
-    }
-
+  const [route, setRoute] = useState<Route>(),
+    [loading, setLoading] = useState(false),
+    [error, setError] = useState("");
+  const points = useMemo(() => route?.path ?? [office], [route]);
+  async function show() {
     setLoading(true);
-
+    setError("");
+    setRoute(undefined);
     try {
-      const position = await new Promise<GeolocationPosition>(
-        (resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(
-            resolve,
-            reject,
-            {
-              enableHighAccuracy: true,
-              timeout: 15000,
-              maximumAge: 0,
-            }
-          );
-        }
-      );
-
-      const user: LatLngTuple = [
-        position.coords.latitude,
-        position.coords.longitude,
-      ];
-
-      setLocation(user);
-
-      const coordinates =
-        `${user[1]},${user[0]};${COMPANY[1]},${COMPANY[0]}`;
-
-      const url =
-        `https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson`;
-
-      const response = await fetch(url, {
-        signal: AbortSignal.timeout(15000),
-      });
-
-      if (!response.ok) {
-        throw new Error("Routing service unavailable.");
-      }
-
-      const data = await response.json() as {
-        code: string;
-        routes?: RouteData[];
-      };
-
-      const result = data.routes?.[0];
-
-      if (data.code !== "Ok" || !result) {
-        throw new Error("No driving route found.");
-      }
-
-      setDistance(result.distance / 1000);
-      setDuration(result.duration / 60);
-
-      setRoute(
-        result.geometry.coordinates.map(
-          ([lng, lat]): LatLngTuple => [lat, lng]
-        )
-      );
-    } catch (err) {
-      if (
-        typeof err === "object" &&
-        err !== null &&
-        "code" in err &&
-        err.code === 1
-      ) {
-        setError(
-          "Location permission denied. Enable location access."
-        );
-      } else {
-        setError(
-          "Unable to get location or route. Try again or open Google Maps."
-        );
-      }
+      setRoute(await findRoute());
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setLoading(false);
     }
   }
-
-  const points: LatLngTuple[] =
-    route.length > 0
-      ? route
-      : location
-        ? [COMPANY, location]
-        : [COMPANY];
-
-  const directionsUrl =
-    `https://www.google.com/maps/dir/?api=1&destination=${COMPANY.join(",")}&travelmode=driving` +
-    (location ? `&origin=${location.join(",")}` : "");
-
+  const directions = `https://www.google.com/maps/dir/?api=1&destination=${office.join(",")}&travelmode=driving${
+    route ? `&origin=${route.from.join(",")}` : ""
+  }`;
   return (
-  <section className="grid items-start gap-10 py-8 lg:grid-cols-[1fr_360px]">
-
-    <div>
-      <p className="text-xs font-semibold tracking-[0.18em] text-[#79dbc9]">
-        VISIT OUR LOCATION
-      </p>
-
-      <h2 className="mt-3 text-3xl font-semibold text-white">
-        Find StockFlow
-      </h2>
-
-      <p className="mt-3 max-w-lg text-sm leading-7 text-[#a9bcda]">
-        Warehouse and supply chain management made simple.
-        Find our designated warehouse location in Khulna, Bangladesh.
-      </p>
-
-      <div className="mt-6 space-y-5">
-
-        <div className="flex items-start gap-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-              <circle cx="12" cy="10" r="3" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">
-              Warehouse Address
-            </p>
-            <p className="mt-1 text-sm text-[#a9bcda]">
-              Khulna New Market, New Market Road,
-              Khulna, Bangladesh
-            </p>
-          </div>
+    <section className="grid items-center gap-8 py-12 md:grid-cols-[1fr_1.3fr] md:gap-14">
+      <div>
+        <h2 className="text-[clamp(26px,2.8vw,36px)] leading-tight tracking-[-0.03em]">
+          {t("Find us in Khulna")}
+        </h2>
+        <ul className="mt-6 grid gap-5 text-[15px] text-[#a9bcda]">
+          <li className="flex gap-3">
+            <MapPin className="mt-0.5 text-mint" />
+            {t("Khulna New Market, New Market Road, Khulna, Bangladesh")}
+          </li>
+          <li className="flex gap-3">
+            <Headset className="mt-0.5 text-mint" />
+            {t("Help with accounts and warehouse questions")}
+          </li>
+        </ul>
+        <div className="mt-7 flex flex-wrap gap-2.5">
+          <Button
+            variant="glass"
+            type="button"
+            disabled={loading}
+            onClick={show}
+          >
+            <Navigation />
+            {loading ? t("Finding your route…") : t("Show my route")}
+          </Button>
+          <a
+            href={directions}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "glass" })}
+          >
+            <MapPin />
+            {t("Open in Google Maps")}
+          </a>
         </div>
-
-        <div className="flex items-start gap-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="5" width="18" height="14" rx="2" />
-              <path d="m3 7 9 6 9-6" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">
-              Customer Support
-            </p>
-            <p className="mt-1 text-sm text-[#a9bcda]">
-              Account access and warehouse assistance
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-4">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M3 21V8l9-5 9 5v13H3Z" />
-              <path d="M8 21V12h8v9" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">
-              StockFlow Operations
-            </p>
-            <p className="mt-1 text-sm text-[#a9bcda]">
-              Inventory, procurement, logistics and distribution
-            </p>
-          </div>
-        </div>
-
+        {error && (
+          <p role="alert" className="mt-4 text-[15px] text-[#ffb3a8]">
+            {t(error)}
+          </p>
+        )}
+        <output className="mt-4 block text-[15px] text-white">
+          {route &&
+            count(
+              route.minutes,
+              "{km} km, about 1 minute by car",
+              "{km} km, about {n} minutes by car",
+              { km: route.km.toFixed(1) },
+            )}
+        </output>
+        <p className="mt-2 max-w-[46ch] text-[13px] text-[#a9bcda]">
+          {t(
+            "Your location is only read when you ask for a route. It goes to the OSRM routing service to work out the way.",
+          )}
+        </p>
       </div>
-    </div>
-
-    <div className="w-full lg:justify-self-end">
-
-      <div className="relative isolate overflow-hidden rounded-xl border border-white/10">
+      <div className="isolate overflow-hidden rounded-2xl border border-white/10">
         <MapContainer
-          center={COMPANY}
+          center={office}
           zoom={16}
           scrollWheelZoom={false}
-          style={{
-            height: "220px",
-            width: "100%",
-            color: "#111827",
-          }}
+          zoomControl={false}
+          className="h-[300px] w-full text-foreground md:h-[360px]"
         >
-          <TileLayer
-            referrerPolicy="strict-origin-when-cross-origin"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> | Routing: <a href="https://project-osrm.org/">OSRM</a>'
-            url={`https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${process.env.NEXT_PUBLIC_CARTO_API_KEY ?? ""}`}
-            maxZoom={19}
-          />
-
+          <MapTiles credit=' | Routing by <a href="https://project-osrm.org/">OSRM</a>' />
           <CircleMarker
-            center={COMPANY}
+            center={office}
             radius={10}
-            pathOptions={{
-              color: "#ffffff",
-              fillColor: "#ef4444",
-              fillOpacity: 1,
-              weight: 3,
-            }}
+            pathOptions={dot("#0c8778")}
           >
-            <Popup>
-              StockFlow destination - Khulna New Market
-            </Popup>
+            <Popup>{t("StockFlow, Khulna New Market")}</Popup>
           </CircleMarker>
-
-          {location && (
-            <CircleMarker
-              center={location}
-              radius={9}
-              pathOptions={{
-                color: "#ffffff",
-                fillColor: "#2563eb",
-                fillOpacity: 1,
-                weight: 3,
-              }}
-            >
-              <Popup>Your current location</Popup>
-            </CircleMarker>
+          {route && (
+            <>
+              <CircleMarker
+                center={route.from}
+                radius={9}
+                pathOptions={dot("#225dde")}
+              >
+                <Popup>{t("Your location")}</Popup>
+              </CircleMarker>
+              <Polyline
+                positions={route.path}
+                pathOptions={{ color: "#225dde", weight: 5, opacity: 0.9 }}
+              />
+            </>
           )}
-
-          {route.length > 0 && (
-            <Polyline
-              positions={route}
-              pathOptions={{
-                color: "#2563eb",
-                weight: 5,
-                opacity: 0.9,
-              }}
-            />
-          )}
-
           <FitMap points={points} />
         </MapContainer>
       </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-2">
-
-        <button
-          type="button"
-          onClick={findRoute}
-          disabled={loading}
-          className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-2 py-2.5 text-xs font-medium text-white transition hover:border-blue-400 hover:bg-white/5 disabled:opacity-50"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="m22 2-7 20-4-9-9-4 20-7Z" />
-          </svg>
-          {loading ? "Locating..." : "My Direction"}
-        </button>
-
-        <a
-          href={directionsUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex min-h-10 items-center justify-center gap-2 rounded-lg border border-white/15 px-2 py-2.5 text-xs font-medium text-white transition hover:border-blue-400 hover:bg-white/5"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#79dbc9" strokeWidth="2">
-            <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
-            <circle cx="12" cy="10" r="3" />
-          </svg>
-          Google Maps
-        </a>
-
-      </div>
-
-      {error && (
-        <p role="alert" className="mt-3 text-xs text-red-400">
-          {error}
-        </p>
-      )}
-
-      {distance !== null && duration !== null && !error && (
-        <p role="status" className="sr-only">
-          Route calculated successfully.
-          Distance: {distance} meters.
-          Estimated duration: {duration} seconds.
-        </p>
-      )}
-
-      <p className="mt-3 text-[10px] leading-relaxed text-[#a9bcda]">
-        Location is requested only when you click My Direction.
-        Coordinates are sent to the OSRM routing service.
-      </p>
-
-    </div>
-  </section>
-);
+    </section>
+  );
 }

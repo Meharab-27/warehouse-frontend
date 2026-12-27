@@ -1,6 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useState } from "react";
+import { t } from "@/lib/i18n";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
@@ -48,14 +49,14 @@ export function Picker({
         {value && !disabled ? (
           <Combobox.Clear
             render={<Button variant="ghost" size="icon-sm" />}
-            aria-label="Clear selection"
+            aria-label={t("Clear selection")}
           >
             <X />
           </Combobox.Clear>
         ) : (
           <Combobox.Trigger
             render={<Button variant="ghost" size="icon-sm" />}
-            aria-label="Show options"
+            aria-label={t("Show options")}
           >
             <ChevronDown />
           </Combobox.Trigger>
@@ -65,7 +66,7 @@ export function Picker({
         <Combobox.Positioner anchor={anchor} sideOffset={4} className="z-50">
           <Combobox.Popup className="pickerList">
             <Combobox.Empty>
-              <p>No matches. Try a shorter search.</p>
+              <p>{t("No matches. Try a shorter search.")}</p>
             </Combobox.Empty>
             <Combobox.List>
               {(c: Choice) => (

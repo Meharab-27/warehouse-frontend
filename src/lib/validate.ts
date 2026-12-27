@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { at, num, type Row, str, today } from "./domain";
+import { at, num, type Row, str, title, today } from "./domain";
 import { type Action, type Field, lineFields } from "./forms";
+import { t } from "./i18n";
 
 /** A validation message tied to the input it belongs to. */
 export class FieldError extends Error {
@@ -20,7 +21,7 @@ function fieldsPayload(fields: Field[], values: Row) {
   for (const f of fields) {
     if (f.disabled) continue;
     const v = values[f.key],
-      label = f.label || f.key.replace(/([A-Z])/g, " $1").toLowerCase();
+      label = f.label ? t(f.label) : title(f.key).toLowerCase();
     if (f.kind === "check") {
       result[f.key] = !!v;
       continue;
@@ -68,7 +69,8 @@ function fieldsPayload(fields: Field[], values: Row) {
       continue;
     }
     if (!raw) {
-      if (f.required) fail(`Please complete ${label}.`, f.key);
+      if (f.required)
+        fail(t("Please complete {field}.", { field: label }), f.key);
       if (f.nullable) result[f.key] = null;
       continue;
     }
@@ -80,14 +82,14 @@ function fieldsPayload(fields: Field[], values: Row) {
         (f.min !== undefined && value < f.min) ||
         (f.max !== undefined && value > f.max)
       )
-        fail(`Check the amount for ${label}.`, f.key);
+        fail(t("Check the amount for {field}.", { field: label }), f.key);
       if (f.kind === "money" && !/^\d+(\.\d{1,2})?$/.test(raw))
         fail("Use at most two decimal places.", f.key);
       result[f.key] = value;
       continue;
     }
     if (f.kind === "uuid" && !z.uuid().safeParse(raw).success)
-      fail(`Enter a valid ID for ${label}.`, f.key);
+      fail(t("Enter a valid ID for {field}.", { field: label }), f.key);
     if (f.kind === "email" && !z.email().safeParse(raw).success)
       fail("Enter a valid email address.", f.key);
     if (
@@ -100,7 +102,10 @@ function fieldsPayload(fields: Field[], values: Row) {
         ? raw.slice(0, 10)
         : raw;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized))
-        fail(`Enter a valid date for ${label} (YYYY-MM-DD).`, f.key);
+        fail(
+          t("Enter a valid date for {field} (YYYY-MM-DD).", { field: label }),
+          f.key,
+        );
       if (f.future && normalized < today())
         fail("Choose today or a future date.", f.key);
       result[f.key] = normalized;
@@ -113,9 +118,12 @@ function fieldsPayload(fields: Field[], values: Row) {
     )
       fail("Choose a future date and time.", f.key);
     if (f.max && raw.length > f.max)
-      fail(`Shorten ${label} to ${f.max} characters.`, f.key);
+      fail(
+        t("Shorten {field} to {n} characters.", { field: label, n: f.max }),
+        f.key,
+      );
     if (f.options && !f.options.includes(raw))
-      fail(`Select a valid ${label}.`, f.key);
+      fail(t("Select a valid {field}.", { field: label }), f.key);
     result[f.key] =
       f.kind === "datetime-local" ? new Date(raw).toISOString() : raw;
   }
@@ -176,7 +184,10 @@ export function payload(a: Action, form: Row, lines: Row[]) {
         num(item, "quantity") > line.batchAvailable
       )
         fail(
-          `Requested quantity (${num(item, "quantity")}) exceeds available batch stock (${line.batchAvailable}).`,
+          t(
+            "Requested quantity ({n}) exceeds available batch stock ({left}).",
+            { n: num(item, "quantity"), left: line.batchAvailable },
+          ),
           "quantity",
         );
     }

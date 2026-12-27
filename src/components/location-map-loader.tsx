@@ -1,17 +1,15 @@
-﻿"use client";
+"use client";
 
 import dynamic from "next/dynamic";
+import { t } from "@/lib/i18n";
 
-const LocationMap = dynamic(
-  () => import("./location-map"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-[380px] items-center justify-center rounded-2xl border border-white/10 text-[#a9bcda]">
-        Loading map...
-      </div>
-    ),
-  }
-);
+const LocationMap = dynamic(() => import("./location-map"), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-[380px] place-items-center text-[#a9bcda]">
+      {t("Loading map…")}
+    </div>
+  ),
+});
 
 export default LocationMap;

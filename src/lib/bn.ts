@@ -1385,6 +1385,95 @@ const door: Record<string, string> = {
     "শুধু পথ দেখতে চাইলেই আপনার অবস্থান পড়া হয়। পথ বের করতে তা OSRM সেবায় পাঠানো হয়।",
   "StockFlow, Khulna New Market": "StockFlow, খুলনা নিউ মার্কেট",
   "Your location": "আপনার অবস্থান",
+  "Platform highlights": "এক নজরে StockFlow",
+  "User Roles": "ব্যবহারকারীর ভূমিকা",
+  "Scoped warehouse access": "গুদাম অনুযায়ী অনুমতি",
+  "Movement Types": "স্টক চলাচলের ধরন",
+  "Receipt to adjustment": "গ্রহণ থেকে সমন্বয়",
+  "Expiry Alert Window": "মেয়াদ শেষের আগাম সতর্কতা",
+  "FEFO batch priority": "আগে মেয়াদ শেষ, আগে বের",
+  "Audit Trail": "কাজের রেকর্ড",
+  "Immutable stock log": "অপরিবর্তনীয় স্টক লগ",
+  "Transactional Stock Model": "নির্ভুল স্টকের হিসাব",
+  "Available stock updates before overselling happens":
+    "বাড়তি বিক্রির আগেই মজুদের হিসাব বদলে যায়",
+  "Test how confirmed sales orders and transfer approvals reserve units from on-hand inventory without letting available stock go negative.":
+    "নিশ্চিত অর্ডার ও অনুমোদিত স্থানান্তর কীভাবে মজুদ থেকে পণ্য ধরে রাখে, অথচ বিক্রিযোগ্য স্টক শূন্যের নিচে নামে না, তা পরীক্ষা করে দেখুন।",
+  "Reserve 25 units": "25 ইউনিট ধরে রাখুন",
+  "Test 60-unit conflict": "60 ইউনিট চেয়ে দেখুন",
+  "409 Conflict: Requested {units}, but only {available} units are available after reservation.":
+    "409 দ্বন্দ্ব: {units} ইউনিট চাওয়া হয়েছে, কিন্তু ধরে রাখার পর মাত্র {available} ইউনিট আছে।",
+  "On Hand": "হাতে আছে",
+  "Physical cartons in warehouse": "গুদামে থাকা কার্টন",
+  "Held for orders & transfers": "অর্ডার ও স্থানান্তরের জন্য রাখা",
+  "Safe to promise right now": "এখনই দেওয়ার কথা দেওয়া যায়",
+  "Interactive AI & Bin Workspace": "AI ও বিন নিজে চালিয়ে দেখুন",
+  "Forecast orders and inspect bin capacity": "অর্ডারের পূর্বাভাস ও বিনের জায়গা দেখুন",
+  "AI Forecast Calculator": "AI পূর্বাভাস ক্যালকুলেটর",
+  "Bin & FEFO Explorer": "বিন ও মেয়াদ দেখুন",
+  "Month 1 sales": "1ম মাসের বিক্রি",
+  "Month 2 sales": "2য় মাসের বিক্রি",
+  "Month 3 sales": "3য় মাসের বিক্রি",
+  "Available stock": "বিক্রিযোগ্য স্টক",
+  "Incoming PO units": "ক্রয় আদেশে আসছে",
+  "Draft Recommendation Only": "শুধু খসড়া পরামর্শ",
+  "3-month average forecast": "3 মাসের গড় পূর্বাভাস",
+  "Suggested purchase order": "প্রস্তাবিত ক্রয় আদেশ",
+  "Formula: max(0, forecast + safety stock - available - incoming). Approvers still review before sending.":
+    "সূত্র: max(0, পূর্বাভাস + নিরাপত্তা মজুদ - বিক্রিযোগ্য - আসছে)। পাঠানোর আগে অনুমোদনকারী যাচাই করেন।",
+  "Zone A · Dry Goods": "জোন A · শুকনো পণ্য",
+  "Zone B · Packaging": "জোন B · প্যাকেজিং",
+  "Zone C · Medical/Gel": "জোন C · মেডিকেল/জেল",
+  "In 48 days": "48 দিনে",
+  "No expiry": "মেয়াদ নেই",
+  Healthy: "ঠিক আছে",
+  "Near Full": "প্রায় ভরা",
+  "FEFO Priority": "আগে বের করুন",
+  "Fill level: {n}%": "ভরা: {n}%",
+  "Batch expiry: {when}": "ব্যাচের মেয়াদ শেষ: {when}",
+  STOCK: "স্টক",
+  EXPIRY: "মেয়াদ",
+  PURCHASE: "ক্রয়",
+  SHIPMENT: "ডেলিভারি",
+  "Dhaka Warehouse low-stock alert": "ঢাকা গুদামে স্টক কম",
+  "Available fell below reorder level after transfer approval.":
+    "স্থানান্তর অনুমোদনের পর বিক্রিযোগ্য স্টক পুনঃঅর্ডার সীমার নিচে নেমেছে।",
+  "Asia/Dhaka · Live": "এশিয়া/ঢাকা · লাইভ",
+  "Batch expiring within 30 days": "30 দিনের মধ্যে ব্যাচের মেয়াদ শেষ",
+  "Expired batches are blocked from reservation automatically.":
+    "মেয়াদ শেষ ব্যাচ আপনা থেকেই অর্ডারে ধরা হয় না।",
+  "FEFO Rule": "আগে মেয়াদ, আগে বের",
+  "GRN damaged review pending": "ক্ষতিগ্রস্ত পণ্য যাচাই বাকি",
+  "Warehouse Manager review required before putaway close.":
+    "তাকে তোলা শেষ করার আগে গুদাম ব্যবস্থাপকের যাচাই লাগবে।",
+  "Proof of delivery uploaded": "ডেলিভারির প্রমাণ আপলোড হয়েছে",
+  "Invoice and challan reconciled against dispatch.":
+    "পাঠানো পণ্যের সঙ্গে ইনভয়েস ও চালান মেলানো হয়েছে।",
+  "Current Stock & Bin Snapshot": "বর্তমান স্টক ও বিনের অবস্থা",
+  "On hand, reserved, available, incoming, in transit":
+    "হাতে আছে, ধরে রাখা, বিক্রিযোগ্য, আসছে, পথে",
+  "Dead Stock (90 Days)": "অচল স্টক (90 দিন)",
+  "Items with zero sales over the last 90 days":
+    "গত 90 দিনে বিক্রি হয়নি এমন পণ্য",
+  "Supplier Performance & Ratings": "সরবরাহকারীর কাজ ও রেটিং",
+  "Lead time, fill rate, and closed PO ratings (1-5)":
+    "ডেলিভারির সময়, পূরণের হার ও সম্পন্ন ক্রয় আদেশের রেটিং (1-5)",
+  "Why is there no public sign-up on StockFlow?":
+    "StockFlow-এ নিজে অ্যাকাউন্ট খোলা যায় না কেন?",
+  "Accounts are invitation-only. Administrators, Purchase Managers, or Sales Officers provision access with role and warehouse scope.":
+    "অ্যাকাউন্ট শুধু আমন্ত্রণে খোলে। প্রশাসক, ক্রয় ব্যবস্থাপক বা বিক্রয় কর্মকর্তা ভূমিকা ও গুদাম ঠিক করে অনুমতি দেন।",
+  "How does StockFlow prevent overselling during concurrent orders?":
+    "একসঙ্গে অনেক অর্ডার এলে StockFlow কীভাবে বাড়তি বিক্রি ঠেকায়?",
+  "Reservations validate available stock inside a single database transaction and reject over-commitments with a conflict response.":
+    "পণ্য ধরে রাখার সময় একই ডেটাবেস লেনদেনে স্টক যাচাই হয়, আর স্টকের চেয়ে বেশি চাইলে তা ফিরিয়ে দেওয়া হয়।",
+  "Does the AI assistant place purchase orders on its own?":
+    "AI সহকারী কি নিজে ক্রয় আদেশ দেয়?",
+  "No. Forecast and restock suggestions draft orders for human review; approval and sending remain explicit.":
+    "না। পূর্বাভাস ও পরামর্শ থেকে শুধু খসড়া তৈরি হয়, যা মানুষ যাচাই করেন। অনুমোদন ও পাঠানো আলাদাভাবে করতে হয়।",
+  "Real-Time Alerts & Notifications": "তাৎক্ষণিক সতর্কতা ও বিজ্ঞপ্তি",
+  "Audit & Export Ready Reports": "যাচাই ও এক্সপোর্টের জন্য তৈরি রিপোর্ট",
+  "Governance & Security Rules": "নিয়ম ও নিরাপত্তা",
+  "Common questions about StockFlow": "StockFlow নিয়ে সাধারণ প্রশ্ন",
 };
 export const bn: Record<string, string> = {
   ...common,

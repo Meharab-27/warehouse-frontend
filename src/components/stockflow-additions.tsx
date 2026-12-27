@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   AlertTriangle,
@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useState } from "react";
+import { t } from "@/lib/i18n";
 import { Badge } from "./ui/badge";
 import { buttonVariants } from "./ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
@@ -115,7 +116,7 @@ const STOCKFLOW_FAQS = [
 export function StockFlowMetricsStrip() {
   return (
     <section
-      aria-label="Platform highlights"
+      aria-label={t("Platform highlights")}
       className="border-y border-white/10 bg-[#0d1b2e] text-white"
     >
       <div className="mx-auto grid max-w-[1240px] grid-cols-2 gap-6 px-5 py-10 md:grid-cols-4 md:px-10">
@@ -128,9 +129,9 @@ export function StockFlowMetricsStrip() {
               {item.value}
             </div>
             <div className="mt-1 text-sm font-medium text-white">
-              {item.label}
+              {t(item.label)}
             </div>
-            <div className="mt-1 text-xs text-[#a9bcda]">{item.note}</div>
+            <div className="mt-1 text-xs text-[#a9bcda]">{t(item.note)}</div>
           </div>
         ))}
       </div>
@@ -148,7 +149,10 @@ export function StockFlowInventorySimulator() {
   function reserveBatch(units: number) {
     if (units > available) {
       setConflictNotice(
-        `409 Conflict: Requested ${units}, but only ${available} units are available after reservation.`,
+        t(
+          "409 Conflict: Requested {units}, but only {available} units are available after reservation.",
+          { units, available },
+        ),
       );
       return;
     }
@@ -167,14 +171,15 @@ export function StockFlowInventorySimulator() {
         <div className="md:col-span-5">
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs text-mint">
             <Boxes className="size-3.5" />
-            Transactional Stock Model
+            {t("Transactional Stock Model")}
           </div>
           <h2 className="mt-4 text-[clamp(30px,3.8vw,48px)] leading-[1.08] font-[560] tracking-[-0.035em]">
-            Available stock updates before overselling happens
+            {t("Available stock updates before overselling happens")}
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-[#c6d5ec]">
-            Test how confirmed sales orders and transfer approvals reserve units
-            from on-hand inventory without letting available stock go negative.
+            {t(
+              "Test how confirmed sales orders and transfer approvals reserve units from on-hand inventory without letting available stock go negative.",
+            )}
           </p>
           <div className="mt-6 flex flex-wrap gap-2.5">
             <button
@@ -182,21 +187,21 @@ export function StockFlowInventorySimulator() {
               onClick={() => reserveBatch(25)}
               className={buttonVariants({ size: "sm" })}
             >
-              Reserve 25 units
+              {t("Reserve 25 units")}
             </button>
             <button
               type="button"
               onClick={() => reserveBatch(60)}
               className={buttonVariants({ size: "sm", variant: "glass" })}
             >
-              Test 60-unit conflict
+              {t("Test 60-unit conflict")}
             </button>
             <button
               type="button"
               onClick={resetSimulation}
               className="rounded-md border border-white/15 px-3 py-1.5 text-xs text-[#c6d5ec] hover:text-white"
             >
-              Reset
+              {t("Reset")}
             </button>
           </div>
           {conflictNotice && (
@@ -209,35 +214,35 @@ export function StockFlowInventorySimulator() {
         <div className="grid gap-4 sm:grid-cols-3 md:col-span-7 md:items-center">
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
             <div className="text-xs uppercase tracking-wider text-[#a9bcda]">
-              On Hand
+              {t("On Hand")}
             </div>
             <div className="mt-2 text-4xl font-[560] tabular-nums">
               {onHand}
             </div>
             <p className="mt-2 text-xs text-[#a9bcda]">
-              Physical cartons in warehouse
+              {t("Physical cartons in warehouse")}
             </p>
           </div>
           <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-6">
             <div className="text-xs uppercase tracking-wider text-[#a9bcda]">
-              Reserved
+              {t("Reserved")}
             </div>
             <div className="mt-2 text-4xl font-[560] text-amber-300 tabular-nums">
               {reserved}
             </div>
             <p className="mt-2 text-xs text-[#a9bcda]">
-              Held for orders &amp; transfers
+              {t("Held for orders & transfers")}
             </p>
           </div>
           <div className="rounded-2xl border border-mint/30 bg-mint/10 p-6">
             <div className="text-xs uppercase tracking-wider text-mint">
-              Available
+              {t("Available")}
             </div>
             <div className="mt-2 text-4xl font-[560] text-white tabular-nums">
               {available}
             </div>
             <p className="mt-2 text-xs text-[#c6d5ec]">
-              Safe to promise right now
+              {t("Safe to promise right now")}
             </p>
           </div>
         </div>
@@ -269,20 +274,20 @@ export function StockFlowForecastAndBins() {
             <div>
               <div className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
                 <Sparkles className="size-4 text-primary" />
-                Interactive AI &amp; Bin Workspace
+                {t("Interactive AI & Bin Workspace")}
               </div>
               <h2 className="mt-2 text-[clamp(28px,3.6vw,46px)] leading-[1.08] font-[560] tracking-[-0.035em]">
-                Forecast orders and inspect bin capacity
+                {t("Forecast orders and inspect bin capacity")}
               </h2>
             </div>
-            <TabsList>
+            <TabsList className="max-md:h-auto! max-md:w-full max-md:flex-col max-md:[&_button]:min-h-11 max-md:[&_button]:w-full">
               <TabsTrigger value="forecast">
                 <Bot className="mr-1.5 size-4" />
-                AI Forecast Calculator
+                {t("AI Forecast Calculator")}
               </TabsTrigger>
               <TabsTrigger value="bins">
                 <Radio className="mr-1.5 size-4" />
-                Bin &amp; FEFO Explorer
+                {t("Bin & FEFO Explorer")}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -290,7 +295,9 @@ export function StockFlowForecastAndBins() {
           <TabsContent value="forecast" className="grid gap-6 md:grid-cols-12">
             <div className="grid gap-4 rounded-3xl border bg-card p-6 md:col-span-7 sm:grid-cols-2">
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Month 1 sales</span>
+                <span className="text-muted-foreground">
+                  {t("Month 1 sales")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -302,7 +309,9 @@ export function StockFlowForecastAndBins() {
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Month 2 sales</span>
+                <span className="text-muted-foreground">
+                  {t("Month 2 sales")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -314,7 +323,9 @@ export function StockFlowForecastAndBins() {
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Month 3 sales</span>
+                <span className="text-muted-foreground">
+                  {t("Month 3 sales")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -326,7 +337,9 @@ export function StockFlowForecastAndBins() {
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Safety stock</span>
+                <span className="text-muted-foreground">
+                  {t("Safety stock")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -338,7 +351,9 @@ export function StockFlowForecastAndBins() {
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Available stock</span>
+                <span className="text-muted-foreground">
+                  {t("Available stock")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -350,7 +365,9 @@ export function StockFlowForecastAndBins() {
                 />
               </label>
               <label className="grid gap-1.5 text-sm">
-                <span className="text-muted-foreground">Incoming PO units</span>
+                <span className="text-muted-foreground">
+                  {t("Incoming PO units")}
+                </span>
                 <input
                   type="number"
                   min={0}
@@ -365,23 +382,26 @@ export function StockFlowForecastAndBins() {
 
             <div className="flex flex-col justify-between rounded-3xl border bg-card p-6 md:col-span-5">
               <div>
-                <Badge variant="secondary">Draft Recommendation Only</Badge>
+                <Badge variant="secondary">
+                  {t("Draft Recommendation Only")}
+                </Badge>
                 <div className="mt-4 text-sm text-muted-foreground">
-                  3-month average forecast
+                  {t("3-month average forecast")}
                 </div>
                 <div className="text-3xl font-[560] tabular-nums">
-                  {forecast} units
+                  {t("{n} units", { n: forecast })}
                 </div>
                 <div className="mt-5 text-sm text-muted-foreground">
-                  Suggested purchase order
+                  {t("Suggested purchase order")}
                 </div>
                 <div className="text-5xl font-[560] text-primary tabular-nums">
                   {suggestedOrder}
                 </div>
               </div>
               <p className="mt-6 border-t pt-4 text-xs text-muted-foreground">
-                Formula: max(0, forecast + safety stock - available - incoming).
-                Approvers still review before sending.
+                {t(
+                  "Formula: max(0, forecast + safety stock - available - incoming). Approvers still review before sending.",
+                )}
               </p>
             </div>
           </TabsContent>
@@ -402,20 +422,20 @@ export function StockFlowForecastAndBins() {
                   <div>
                     <div className="font-medium">{bin.code}</div>
                     <div className="text-xs text-muted-foreground">
-                      {bin.zone}
+                      {t(bin.zone)}
                     </div>
                   </div>
-                  <Badge variant="outline">{bin.status}</Badge>
+                  <Badge variant="outline">{t(bin.status)}</Badge>
                 </button>
               ))}
             </div>
             <div className="rounded-3xl border bg-card p-6 md:col-span-6">
               <div className="text-xs text-muted-foreground">
-                {selectedBin.zone}
+                {t(selectedBin.zone)}
               </div>
               <h3 className="mt-1 text-2xl font-[560]">{selectedBin.code}</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                SKU:{" "}
+                {t("SKU")}:{" "}
                 <span className="font-medium text-foreground">
                   {selectedBin.sku}
                 </span>
@@ -427,8 +447,12 @@ export function StockFlowForecastAndBins() {
                 />
               </div>
               <div className="mt-3 flex justify-between text-xs text-muted-foreground">
-                <span>Fill level: {selectedBin.capacityPct}%</span>
-                <span>Batch expiry: {selectedBin.expiry}</span>
+                <span>
+                  {t("Fill level: {n}%", { n: selectedBin.capacityPct })}
+                </span>
+                <span>
+                  {t("Batch expiry: {when}", { when: t(selectedBin.expiry) })}
+                </span>
               </div>
             </div>
           </TabsContent>
@@ -445,7 +469,7 @@ export function StockFlowAlertsAndReports() {
         <div className="md:col-span-7">
           <div className="flex items-center gap-2 text-sm font-medium text-mint">
             <AlertTriangle className="size-4" />
-            Real-Time Alerts &amp; Notifications
+            {t("Real-Time Alerts & Notifications")}
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             {LIVE_ALERTS.map((alert) => (
@@ -455,15 +479,15 @@ export function StockFlowAlertsAndReports() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold tracking-wider text-mint">
-                    {alert.type}
+                    {t(alert.type)}
                   </span>
                   <span className="text-[11px] text-[#a9bcda]">
-                    {alert.time}
+                    {t(alert.time)}
                   </span>
                 </div>
-                <div className="mt-2 text-sm font-medium">{alert.title}</div>
+                <div className="mt-2 text-sm font-medium">{t(alert.title)}</div>
                 <p className="mt-1 text-xs leading-relaxed text-[#a9bcda]">
-                  {alert.detail}
+                  {t(alert.detail)}
                 </p>
               </div>
             ))}
@@ -473,7 +497,7 @@ export function StockFlowAlertsAndReports() {
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 md:col-span-5">
           <div className="flex items-center gap-2 text-sm font-medium text-white">
             <BarChart3 className="size-4 text-mint" />
-            Audit &amp; Export Ready Reports
+            {t("Audit & Export Ready Reports")}
           </div>
           <ul className="mt-5 space-y-4">
             {REPORT_EXPORTS.map((rep) => (
@@ -482,9 +506,9 @@ export function StockFlowAlertsAndReports() {
                 className="flex items-start justify-between gap-3 border-b border-white/10 pb-4 last:border-b-0 last:pb-0"
               >
                 <div>
-                  <div className="text-sm font-medium">{rep.name}</div>
+                  <div className="text-sm font-medium">{t(rep.name)}</div>
                   <div className="mt-0.5 text-xs text-[#a9bcda]">
-                    {rep.scope}
+                    {t(rep.scope)}
                   </div>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/15 px-2 py-1 text-[11px] text-[#c6d5ec]">
@@ -508,10 +532,10 @@ export function StockFlowFaq() {
       <div className="mx-auto max-w-[1240px] px-5 md:px-10">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-mint">
           <ShieldCheck className="size-4" />
-          Governance &amp; Security Rules
+          {t("Governance & Security Rules")}
         </div>
         <h2 className="mt-3 text-[clamp(28px,3.4vw,44px)] font-[560] tracking-[-0.035em]">
-          Common questions about StockFlow
+          {t("Common questions about StockFlow")}
         </h2>
         <div className="mt-8 divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.02]">
           {STOCKFLOW_FAQS.map((item, idx) => {
@@ -529,7 +553,7 @@ export function StockFlowFaq() {
                     ) : (
                       <CheckCircle2 className="size-4 shrink-0 text-mint" />
                     )}
-                    {item.q}
+                    {t(item.q)}
                   </span>
                   <ChevronDown
                     className={`size-4 shrink-0 transition-transform ${
@@ -539,7 +563,7 @@ export function StockFlowFaq() {
                 </button>
                 {isOpen && (
                   <p className="px-6 pb-5 pl-13 text-sm leading-relaxed text-[#c6d5ec]">
-                    {item.a}
+                    {t(item.a)}
                   </p>
                 )}
               </div>

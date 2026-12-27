@@ -503,7 +503,7 @@ export default function Landing() {
         {t("Skip to content")}
       </a>
       <header className="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-night/92 backdrop-blur-lg">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-8 px-5 md:px-10">
+        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-1 px-4 md:gap-8 md:px-10">
           <Brand />
           <nav
             aria-label={t("Main")}
@@ -515,14 +515,20 @@ export default function Landing() {
               </a>
             ))}
           </nav>
-          <LanguageSwitch className="text-[#c6d5ec] hover:bg-white/10 hover:text-white max-md:ml-auto max-md:px-2" />
-          <Link href="/login" className={buttonVariants({ variant: "glass" })}>
+          <LanguageSwitch className="text-[#c6d5ec] hover:bg-white/10 hover:text-white max-md:ml-auto max-md:px-2 max-md:[&_svg]:hidden" />
+          <Link
+            href="/login"
+            className={buttonVariants({
+              variant: "glass",
+              className: "max-md:px-3 max-[389px]:hidden",
+            })}
+          >
             {t("Sign in")}
           </Link>
           <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={t("Menu")}
-              className="-mx-5 grid size-11 place-items-center rounded-lg md:hidden"
+              className="-mr-3 grid size-11 place-items-center rounded-lg md:hidden"
             >
               <Menu />
             </DropdownMenuTrigger>

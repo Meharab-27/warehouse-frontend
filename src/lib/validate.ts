@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { at, num, type Row, str, title, today } from "./domain";
+import { at, dhakaDateTime, num, type Row, str, title, today } from "./domain";
 import { type Action, type Field, lineFields } from "./forms";
 import { t } from "./i18n";
 
@@ -111,12 +111,15 @@ function fieldsPayload(fields: Field[], values: Row) {
       result[f.key] = normalized;
       continue;
     }
-    if (
-      f.kind === "datetime-local" &&
-      f.future &&
-      new Date(raw).getTime() <= Date.now()
-    )
-      fail("Choose a future date and time.", f.key);
+    if (f.kind === "datetime-local") {
+      const when = dhakaDateTime(raw);
+      if (Number.isNaN(when.getTime()))
+        fail(t("Enter a valid date for {field}.", { field: label }), f.key);
+      if (f.future && when.getTime() <= Date.now())
+        fail("Choose a future date and time.", f.key);
+      result[f.key] = when.toISOString();
+      continue;
+    }
     if (f.max && raw.length > f.max)
       fail(
         t("Shorten {field} to {n} characters.", { field: label, n: f.max }),
@@ -124,8 +127,7 @@ function fieldsPayload(fields: Field[], values: Row) {
       );
     if (f.options && !f.options.includes(raw))
       fail(t("Select a valid {field}.", { field: label }), f.key);
-    result[f.key] =
-      f.kind === "datetime-local" ? new Date(raw).toISOString() : raw;
+    result[f.key] = raw;
   }
   return result;
 }
@@ -143,29 +145,14 @@ export function payload(a: Action, form: Row, lines: Row[]) {
     return data;
   }
   if (!a.lines) return body;
-  if (a.lines === "transfer") {
-    if (body.destinationCode && body.destinationWarehouseId)
-      fail(
-        "Choose either a destination warehouse or enter an Other destination ID, not both.",
-        "destinationCode",
-      );
-    body.destinationWarehouseId ||= body.destinationCode;
-    delete body.destinationCode;
-    if (!body.destinationWarehouseId)
-      fail(
-        "Select a destination warehouse or enter an Other destination ID.",
-        "destinationWarehouseId",
-      );
-    if (body.sourceWarehouseId === body.destinationWarehouseId)
-      fail(
-        "Source and destination warehouses must be different.",
-        "destinationWarehouseId",
-      );
-  }
-  if (a.lines === "sales" && body.warehouseCode) {
-    body.warehouseId = body.warehouseCode;
-    delete body.warehouseCode;
-  }
+  if (
+    a.lines === "transfer" &&
+    body.sourceWarehouseId === body.destinationWarehouseId
+  )
+    fail(
+      "Source and destination warehouses must be different.",
+      "destinationWarehouseId",
+    );
   const seen = new Set<string>(),
     allocated = new Map<unknown, number>();
   const toItem = (line: Row) => {

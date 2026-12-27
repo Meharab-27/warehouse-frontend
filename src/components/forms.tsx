@@ -372,9 +372,7 @@ export function FormDialog({
   const sameWarehouse =
     transfer &&
     !!form.sourceWarehouseId &&
-    (form.destinationWarehouseId === form.sourceWarehouseId ||
-      String(form.destinationCode ?? "").trim() ===
-        String(form.sourceWarehouseId));
+    form.destinationWarehouseId === form.sourceWarehouseId;
   const supplier = useData<Row>(
     `/suppliers/${form.supplierId}`,
     {},
@@ -385,24 +383,8 @@ export function FormDialog({
     {},
     !!putawayGrnId,
   );
-  const priorOrders = useOptions("/sales-orders", {}, portal && sales);
   const supplierProducts = rows(supplier.data?.data.products);
-  const customerWarehouses = new Map<string, Row>();
-  for (const l of lines)
-    for (const entry of rows(at(l, "product.reorderLevels"))) {
-      const w = row(entry.warehouse);
-      if (w.id) customerWarehouses.set(String(w.id), w);
-    }
-  for (const order of priorOrders.data || []) {
-    const w = row(order.warehouse);
-    if (w.id && order.customerId === user.customer?.id)
-      customerWarehouses.set(String(w.id), w);
-  }
-  const fields =
-    a.fields?.({
-      ...form,
-      _warehouses: Array.from(customerWarehouses.values()),
-    }) || [];
+  const fields = a.fields?.(form) || [];
   const touch = () => {
     setDirty(true);
     setLeaving(false);
@@ -419,13 +401,7 @@ export function FormDialog({
       setLines(
         lines.map((l) => ({ ...l, batchId: "", batchAvailable: undefined })),
       );
-    if (k === "destinationWarehouseId" && v) next.destinationCode = "";
-    if (k === "destinationCode" && String(v ?? "").trim())
-      next.destinationWarehouseId = "";
-    if (k === "warehouseId") {
-      next.locationId = "";
-      next.warehouseCode = "";
-    }
+    if (k === "warehouseId") next.locationId = "";
     if (k === "type") next.parentId = "";
     if (k === "productId") {
       next.product = selected;
@@ -676,12 +652,6 @@ export function FormDialog({
                 })
               )}
             </section>
-          )}
-          {priorOrders.error && (
-            <Problem
-              error={priorOrders.error}
-              retry={() => priorOrders.refetch()}
-            />
           )}
           {supplier.error && (
             <Problem error={supplier.error} retry={() => supplier.refetch()} />

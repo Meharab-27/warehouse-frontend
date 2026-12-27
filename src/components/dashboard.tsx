@@ -30,6 +30,7 @@ import {
   str,
   supervisors,
   supplier,
+  timeZone,
   title,
 } from "@/lib/domain";
 import { dateLocale, t } from "@/lib/i18n";
@@ -214,6 +215,7 @@ export function Dashboard() {
           weekday: "long",
           day: "numeric",
           month: "long",
+          timeZone,
         })}
       >
         <Button

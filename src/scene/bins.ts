@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { cell, type Floor, type Place, walk } from "@/lib/bins";
+import { cell, type Floor, type Place, viewDistance, walk } from "@/lib/bins";
 import { type Box, boxes, calm, createStage, palette, slab } from "./kit";
 
 /** One hue from dark to light. The legend uses the same steps. */
@@ -213,29 +213,30 @@ export function createBins(
   }
 
   /* Camera */
-  const look = new THREE.Vector3(0, floor.height * 0.3, 0);
+  const look = new THREE.Vector3(0, floor.height * 0.3, 0),
+    lift = 0.775;
   let angle = 0.42,
     zoom = 1,
-    distance = 20,
+    half = { across: 1, up: 1 },
     shownAngle = angle,
     shownZoom = zoom,
     travelled = 0;
   stage.resized = (w, h) => {
-    const half = Math.tan((28 * Math.PI) / 360);
-    distance = Math.max(
-      (floor.width * 0.52 + floor.depth * 0.26 + 2) / (half * (w / h)),
-      (floor.depth * 0.42 + floor.height * 0.5 + 2.6) / half,
-    );
+    // A little room is left around the racks for the search box and buttons.
+    const up = Math.tan((28 * Math.PI) / 360) * 0.88;
+    half = { across: up * (w / h), up };
   };
   stage.tick = (dt) => {
     const ease = calm() ? 1 : 1 - Math.exp(-dt * 9);
     shownAngle += (angle - shownAngle) * ease;
     shownZoom += (zoom - shownZoom) * ease;
-    const far = distance / shownZoom;
+    const far =
+      viewDistance(floor, { angle: shownAngle, lift, target: look.y }, half) /
+      shownZoom;
     camera.position.set(
-      Math.sin(shownAngle) * far * 0.8,
-      far * 0.62,
-      Math.cos(shownAngle) * far * 0.8,
+      Math.sin(shownAngle) * far,
+      look.y + far * lift,
+      Math.cos(shownAngle) * far,
     );
     camera.far = Math.max(140, far * 3);
     camera.updateProjectionMatrix();

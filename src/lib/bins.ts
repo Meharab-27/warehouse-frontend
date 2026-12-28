@@ -127,6 +127,38 @@ export function arrange(bins: Row[]): Floor {
     height: levels * cell.height,
   };
 }
+/**
+ * How far the camera has to be for every rack to fit, seen from this side.
+ * It looks at `target` from the direction (sin, lift, cos), as the scene does.
+ */
+export function viewDistance(
+  floor: Pick<Floor, "width" | "depth" | "height">,
+  view: { angle: number; lift: number; target: number },
+  half: { across: number; up: number },
+) {
+  const sin = Math.sin(view.angle),
+    cos = Math.cos(view.angle),
+    length = Math.hypot(1, view.lift);
+  // The names painted in front of the racks have to fit as well.
+  const x = floor.width / 2 + 0.4,
+    z = floor.depth / 2 + cell.depth / 2 + 0.9;
+  let distance = 0;
+  for (const px of [-x, x])
+    for (const pz of [-z, z])
+      for (const top of [0, floor.height + 0.4]) {
+        const y = top - view.target,
+          out = px * sin + pz * cos;
+        const near = (out + y * view.lift) / length,
+          right = Math.abs(px * cos - pz * sin),
+          up = Math.abs((y - out * view.lift) / length);
+        distance = Math.max(
+          distance,
+          near + right / half.across,
+          near + up / half.up,
+        );
+      }
+  return distance / length;
+}
 /** A walk along the aisles past each stop, going around the racks. */
 export function walk(floor: Floor, stops: string[]): [number, number][] {
   const byId = new Map(floor.bins.map((b) => [b.id, b]));

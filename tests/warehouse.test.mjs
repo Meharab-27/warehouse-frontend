@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { eventReader } from "../.next/test/apiClient.js";
-import { arrange, fullness, routeOf, walk } from "../.next/test/bins.js";
+import {
+  arrange,
+  fullness,
+  routeOf,
+  viewDistance,
+  walk,
+} from "../.next/test/bins.js";
 import { evidence } from "../.next/test/evidence.js";
 import { applyUnsent, canQueue } from "../.next/test/offline.js";
 import {
@@ -98,6 +104,47 @@ test("a route goes around racks and ignores bins it doesn’t know", () => {
   assert.ok(Math.abs(path[1][0]) > floor.width / 2);
   assert.deepEqual(routeOf({ route: [{ locationId: "A1" }] }), ["A1"]);
   assert.deepEqual(routeOf(undefined), []);
+});
+
+test("the whole floor is in view from every side", () => {
+  const half = { across: 0.4, up: 0.22 };
+  const view = { lift: 0.775, target: 1 };
+  for (const floor of [
+    { width: 1.5, depth: 0, height: 1.1 },
+    { width: 32, depth: 20, height: 5.6 },
+    { width: 62, depth: 0, height: 2.2 },
+  ])
+    for (let angle = 0; angle < 6.3; angle += 0.3) {
+      const far = viewDistance(floor, { ...view, angle }, half);
+      const eye = [
+        Math.sin(angle) * far,
+        1 + 0.775 * far,
+        Math.cos(angle) * far,
+      ];
+      const ahead = [-Math.sin(angle), -0.775, -Math.cos(angle)].map(
+        (n) => n / Math.hypot(1, 0.775),
+      );
+      const right = [Math.cos(angle), 0, -Math.sin(angle)];
+      const up = [
+        right[1] * ahead[2] - right[2] * ahead[1],
+        right[2] * ahead[0] - right[0] * ahead[2],
+        right[0] * ahead[1] - right[1] * ahead[0],
+      ];
+      const dot = (a, b) => a.reduce((n, v, i) => n + v * b[i], 0);
+      for (const x of [-1, 1])
+        for (const z of [-1, 1])
+          for (const y of [0, floor.height]) {
+            const to = [
+              (x * floor.width) / 2 - eye[0],
+              y - eye[1],
+              (z * floor.depth) / 2 - eye[2],
+            ];
+            const deep = dot(to, ahead);
+            assert.ok(deep > 0);
+            assert.ok(Math.abs(dot(to, right)) <= deep * half.across + 1e-9);
+            assert.ok(Math.abs(dot(to, up)) <= deep * half.up + 1e-9);
+          }
+    }
 });
 
 test("a waiting scan shows on the order and never passes the quantity", () => {
